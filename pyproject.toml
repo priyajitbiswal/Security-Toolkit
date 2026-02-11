@@ -1,0 +1,23 @@
+[project]
+name = "security-toolkit"
+version = "0.1.0"
+description = "Security Toolkit - CLI for password, email, URL, file integrity, 2FA, and more"
+readme = "README.md"
+requires-python = ">=3.9"
+dependencies = [
+    # HIBP, URL redirects, IP geolocation, username checker
+    "requests>=2.28.0",
+    # URL punycode/IDN support
+    "idna>=3.0",
+    # TOTP generation (2FA)
+    "pyotp>=2.8.0",
+    # Domain WHOIS lookup
+    "python-whois>=0.9.0",
+    # QR code generate (includes Pillow)
+    "qrcode[pil]>=7.0",
+    # QR code decode
+    "pyzbar>=0.1.9",
+]
+
+# No build-system: this is a script-based CLI, not an installable package.
+# Use: uv sync (install deps) then uv run python main.py <module> [options]

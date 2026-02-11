@@ -1,0 +1,19 @@
+# Security Toolkit - Dependencies
+
+# Optional: HIBP breach check (password), URL redirects, IP geolocation, username checker
+requests>=2.28.0
+
+# Optional: URL punycode/IDN support
+idna>=3.0
+
+# Optional: TOTP generation (2FA module)
+pyotp>=2.8.0
+
+# Optional: Domain WHOIS lookup
+python-whois>=0.9.0
+
+# Optional: QR code generate
+qrcode[pil]>=7.0
+
+# Optional: QR code decode
+pyzbar>=0.1.9
