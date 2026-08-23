@@ -1,787 +1,1044 @@
-# Security Toolkit — Technical Documentation
+# Security Toolkit — Comprehensive Technical Documentation
 
-In-depth technical documentation: implementation details, algorithms, code structure, and every feature of the Security Toolkit.
+The **Security Toolkit** is a modular, high-performance, command-line security auditing and utility suite built in Python 3.9+. It provides developer- and sysadmin-centric tools for password entropy auditing, phishing detection, file integrity baselines, secret leak detection, JWT decoding, TOTP/2FA computation, SSL/TLS inspection, WHOIS querying, IP geolocation, QR code processing, and OSINT username reconnaissance.
 
 ---
 
 ## Table of Contents
 
-1. [Architecture Overview](#1-architecture-overview)
-2. [CLI and Main Entry Point](#2-cli-and-main-entry-point)
-3. [Password Module](#3-password-module)
-4. [Email Validator Module](#4-email-validator-module)
-5. [URL Analyzer Module](#5-url-analyzer-module)
-6. [File Integrity Module](#6-file-integrity-module)
-7. [2FA Module](#7-2fa-module)
-8. [Base64 Module](#8-base64-module)
-9. [Secret Detector Module](#9-secret-detector-module)
-10. [JWT Decoder Module](#10-jwt-decoder-module)
-11. [UUID and Random Modules](#11-uuid-and-random-modules)
-12. [Certificate Info Module](#12-certificate-info-module)
-13. [WHOIS Lookup Module](#13-whois-lookup-module)
-14. [IP Geolocation Module](#14-ip-geolocation-module)
-15. [QR Tool Module](#15-qr-tool-module)
-16. [Username Checker Module](#16-username-checker-module)
-17. [Test Suite](#17-test-suite)
-18. [Dependencies and Configuration](#18-dependencies-and-configuration)
+1. [Architectural Overview & Design Principles](#1-architectural-overview--design-principles)
+2. [Project File Hierarchy](#2-project-file-hierarchy)
+3. [CLI Dispatcher & Main Entry Point (`main.py`)](#3-cli-dispatcher--main-entry-point-mainpy)
+4. [Module 1: Password Strength Auditor & Generator (`password/`)](#4-module-1-password-strength-auditor--generator-password)
+5. [Module 2: Email Validator & Sanitizer (`email_validator/`)](#5-module-2-email-validator--sanitizer-email_validator)
+6. [Module 3: URL & Phishing Analyzer (`url_analyzer/`)](#6-module-3-url--phishing-analyzer-url_analyzer)
+7. [Module 4: File Integrity & Manifest Verifier (`file_integrity/`)](#7-module-4-file-integrity--manifest-verifier-file_integrity)
+8. [Module 5: Two-Factor Authentication — TOTP & Backup Codes (`twofa/`)](#8-module-5-two-factor-authentication--totp--backup-codes-twofa)
+9. [Module 6: Base64 Encoder / Decoder (`base64_tool/`)](#9-module-6-base64-encoder--decoder-base64_tool)
+10. [Module 7: Secret & API Key Leak Detector (`secret_detector/`)](#10-module-7-secret--api-key-leak-detector-secret_detector)
+11. [Module 8: JWT Inspector & Claims Decoder (`jwt_decoder/`)](#11-module-8-jwt-inspector--claims-decoder-jwt_decoder)
+12. [Module 9: UUID Generator (`uuid_gen/`)](#12-module-9-uuid-generator-uuid_gen)
+13. [Module 10: Cryptographic Random String Generator (`random_gen/`)](#13-module-10-cryptographic-random-string-generator-random_gen)
+14. [Module 11: SSL/TLS Certificate Inspector (`certificate_info/`)](#14-module-11-ssltls-certificate-inspector-certificate_info)
+15. [Module 12: Domain WHOIS Lookup (`whois_lookup/`)](#15-module-12-domain-whois-lookup-whois_lookup)
+16. [Module 13: IP Geolocation & Network Intelligence (`ip_geolocation/`)](#16-module-13-ip-geolocation--network-intelligence-ip_geolocation)
+17. [Module 14: QR Code Generator & Decoder with URL Safety (`qr_tool/`)](#17-module-14-qr-code-generator--decoder-with-url-safety-qr_tool)
+18. [Module 15: Social & Developer Username Checker (`username_checker/`)](#18-module-15-social--developer-username-checker-username_checker)
+19. [Verification Suite & Automated Testing (`run_tests.py`)](#19-verification-suite--automated-testing-run_testspy)
+20. [Dependency & Environment Management (`uv`, `pip`)](#20-dependency--environment-management-uv-pip)
+21. [Developer Guide: Adding New Security Tools](#21-developer-guide-adding-new-security-tools)
 
 ---
 
-## 1. Architecture Overview
+## 1. Architectural Overview & Design Principles
 
-### Design Principles
+The Security Toolkit is built with the following core architectural paradigms:
 
-- **Modular:** Each tool is a separate Python package under the project root.
-- **Lazy imports:** Modules are imported only when their command is invoked (reduces startup time).
-- **Unified CLI:** Single entry point (`main.py`) with argparse subparsers.
-- **Graceful degradation:** Optional dependencies (requests, pyotp, etc.) are tried at runtime; tools work without them with reduced functionality.
-
-### Project Layout
+* **Strict Modularity:** Every security capability lives in its own dedicated package containing focused, single-responsibility modules.
+* **Zero Overhead / Lazy Imports:** Heavy external dependencies (`requests`, `qrcode`, `pyzbar`, `pyotp`, `python-whois`, `idna`, `PIL`) and submodules are imported strictly on demand inside subparser handlers (`cmd_*`). Executing `python main.py uuid` executes instantly without loading networking or imaging stacks.
+* **Graceful Degradation & Fallbacks:** Where external C-libraries or networking libraries might be unavailable (e.g., pure Python RFC 6238 TOTP fallback without `pyotp`, manual IDN parsing without `idna`, or Windows installations missing `libzbar`), the toolkit degrades gracefully or provides native fallbacks.
+* **Dual Interface Mode:** Every module supports human-readable terminal output with ASCII headers and structured indicators, as well as strict, machine-readable JSON (`-j` / `--json`) for programmatic composition and CI/CD integration.
+* **Interactive & Headless Support:** Commands accept command-line positional arguments, flags, and options, but automatically drop into interactive prompts (`input()`) or consume standard input (`sys.stdin`) when arguments are omitted.
+* **Uniform Error Conventions:** Deterministic exit codes are enforced throughout the CLI (`0` for success, `1` for critical operational or missing file errors).
 
 ```
-password_cracker/
-├── main.py                 # argparse setup, cmd_* handlers, dispatch
-├── run_tests.py            # subprocess-based test runner
-├── pyproject.toml          # uv: name, version, dependencies
-├── requirements.txt       # pip: same dependencies
-├── .python-version         # 3.9 (for uv)
+                       ┌───────────────────────────────┐
+                       │           main.py             │
+                       │   Unified CLI & Dispatcher    │
+                       └──────────────┬────────────────┘
+                                      │
+         ┌────────────────────────────┼────────────────────────────┐
+         ▼                            ▼                            ▼
+  ┌──────────────┐             ┌──────────────┐             ┌──────────────┐
+  │   password   │             │   url_auth   │             │ file_integ   │
+  │  - analyzer  │             │  - analyzer  │             │  - hasher    │
+  │  - scoring   │             │  - idna/tlds │             │  - manifest  │
+  │  - time_est  │             └──────────────┘             └──────────────┘
+  │  - similarity│                    │                            │
+  │  - generator │             ┌──────┴───────┐             ┌──────┴───────┐
+  │  - hibp_api  │             │ qr_tool (URL)│             │ secret_scan  │
+  └──────────────┘             └──────────────┘             └──────────────┘
+         │                            │                            │
+         └────────────────────────────┼────────────────────────────┘
+                                      ▼
+                       ┌──────────────────────────────┐
+                       │  Dual Format: Human / JSON   │
+                       └──────────────────────────────┘
+```
+
+---
+
+## 2. Project File Hierarchy
+
+```
+Security-Toolkit/
+├── main.py                     # Central CLI parser, subcommands, and dispatch logic
+├── run_tests.py                # Automated integration and regression test runner (36 tests)
+├── pyproject.toml              # Modern Python packaging and dependency specifications (uv compatible)
+├── requirements.txt           # Standard pip dependency requirements
+├── .python-version             # Python version pin (3.9)
+├── .gitignore                  # Git repository exclusion rules
+├── README.md                   # Quickstart guide and user overview
+├── DOCUMENTATION.md            # Comprehensive technical documentation
 │
-├── password/               # 7 files: analyzer, scoring, time_estimator, similarity, generator, hibp_checker, utils
-├── email_validator/        # 3 files: validator, disposable, __init__
-├── url_analyzer/           # 2 files: analyzer, __init__
-├── file_integrity/         # 3 files: hasher, manifest, __init__
-├── twofa/                  # 3 files: backup_codes, totp, __init__
-├── base64_tool/            # 2 files: encoder, __init__
-├── secret_detector/        # 3 files: patterns, detector, __init__
-├── jwt_decoder/            # 2 files: decoder, __init__
-├── uuid_gen/               # 2 files: generator, __init__
-├── random_gen/             # 2 files: generator, __init__
-├── certificate_info/       # 2 files: inspector, __init__
-├── whois_lookup/           # 2 files: lookup, __init__
-├── ip_geolocation/         # 2 files: lookup, __init__
-├── qr_tool/                # 2 files: qr_handler, __init__
-└── username_checker/       # 2 files: checker, __init__
+├── password/                   # Password strength audit, entropy, Levenshtein distance, generator
+│   ├── __init__.py
+│   ├── analyzer.py             # Feature extraction, entropy calculation, weak pattern detector
+│   ├── scoring.py              # 0-100 scoring model, categorization, recommendations, text formatting
+│   ├── time_estimator.py       # Combinatorial brute-force calculation across hardware tiers
+│   ├── similarity.py           # Dynamic programming Levenshtein distance for dictionary matching
+│   ├── generator.py            # Cryptographic & high-entropy password/passphrase generators
+│   ├── hibp_checker.py         # Have I Been Pwned k-Anonymity SHA-1 range API client
+│   └── utils.py                # Common password dictionary loader
+│
+├── email_validator/            # Email syntax, RFC constraints, disposable domain & role filter
+│   ├── __init__.py
+│   ├── validator.py            # Regex validation, local/domain length checks, typo suggestions
+│   └── disposable.py           # Disposable domain blacklist, role prefixes, typo mappings
+│
+├── url_analyzer/               # Phishing detection, punycode/IDN, typosquatting, redirect tracer
+│   ├── __init__.py
+│   └── analyzer.py             # URL parser, brand spoofing heuristic, suspicious TLD checker
+│
+├── file_integrity/             # File hashing, directory baseline creation, change detection
+│   ├── __init__.py
+│   ├── hasher.py               # Streaming chunked hashing (MD5, SHA-1, SHA-256, SHA-512)
+│   └── manifest.py             # Recursive baseline generator, manifest serializer & diff verifier
+│
+├── twofa/                      # Two-Factor Authentication generator and validator
+│   ├── __init__.py
+│   ├── backup_codes.py         # RFC-compliant disambiguated backup code generator (XXXX-XXXX)
+│   └── totp.py                 # RFC 6238 TOTP computation (pyotp + pure Python HMAC-SHA1 fallback)
+│
+├── base64_tool/                # Base64 string encoding and decoding
+│   ├── __init__.py
+│   └── encoder.py              # UTF-8 Base64 conversion, padding validation, error handling
+│
+├── secret_detector/            # High-confidence credential and API key leak scanner
+│   ├── __init__.py
+│   ├── detector.py             # Stream/file scanner, snippet masking, line-number tracker
+│   └── patterns.py             # Regex signatures for AWS, GitHub, Slack, Stripe, JWT, Private Keys
+│
+├── jwt_decoder/                # JSON Web Token offline inspector
+│   ├── __init__.py
+│   └── decoder.py              # Base64URL segment decoding, header/payload JSON parsing, exp validator
+│
+├── uuid_gen/                   # UUIDv4 generation
+│   ├── __init__.py
+│   └── generator.py            # Batch UUIDv4 generation with integer bounding
+│
+├── random_gen/                 # Cryptographically secure random tokens
+│   ├── __init__.py
+│   └── generator.py            # Secrets-based random strings across 4 distinct character sets
+│
+├── certificate_info/           # Remote SSL/TLS certificate inspector
+│   ├── __init__.py
+│   └── inspector.py            # TLS socket handshake, X.509 subject/issuer/SAN/validity extraction
+│
+├── whois_lookup/               # Domain WHOIS registration query
+│   ├── __init__.py
+│   └── lookup.py               # python-whois wrapper, registrar, dates, and nameserver parsing
+│
+├── ip_geolocation/             # IP address geolocation & network lookup
+│   ├── __init__.py
+│   └── lookup.py               # ip-api.com client with loopback/private IP detection
+│
+├── qr_tool/                    # QR code generation and decoding
+│   ├── __init__.py
+│   └── qr_handler.py           # qrcode image generator & pyzbar barcode reader with URL safety audit
+│
+└── username_checker/           # Multi-platform OSINT username availability checker
+    ├── __init__.py
+    └── checker.py              # GitHub, Reddit, and GitLab REST API availability scanner
 ```
-
-### Error Handling and Exit Codes
-
-| Scenario | Behavior |
-|----------|----------|
-| Success | Exit code 0 |
-| File not found (hash, create-baseline, verify) | `sys.exit(1)` |
-| Manifest not found | `sys.exit(1)` |
-| QR generate failure | `sys.exit(1)` |
-| Secret scan file error | `sys.exit(1)` |
-| User input missing | Prompts for input; if still empty, returns without exit |
 
 ---
 
-## 2. CLI and Main Entry Point
+## 3. CLI Dispatcher & Main Entry Point (`main.py`)
 
-### File: `main.py`
-
-**Responsibilities:**
-
-- Define argparse parser with subparsers for each module.
-- Map each subparser to a `cmd_*` function.
-- Handle `-j`/`--json` for JSON output where supported.
-- Lazy-import modules inside `cmd_*` to avoid loading unused code.
-
-### Argument Structure
+### Command Dispatch Architecture
+`main.py` configures an `argparse.ArgumentParser` instance with 15 specialized subparsers. Each subparser maps its execution to a specific `cmd_<module>` handler using `.set_defaults(func=cmd_<module>)`.
 
 ```python
-parser = argparse.ArgumentParser(...)
-subparsers = parser.add_subparsers(dest="module", required=True)
-
-# Each module gets a subparser, e.g.:
-p_password = subparsers.add_parser("password", ...)
-p_password.add_argument("password", nargs="?")
-p_password.add_argument("-g", "--generate", action="store_true")
-p_password.add_argument("-j", "--json", action="store_true")
-p_password.set_defaults(func=cmd_password)
+# Dispatch pattern in main.py
+args = parser.parse_args()
+if hasattr(args, "func"):
+    args.func(args)
+else:
+    parser.print_help()
 ```
 
-### Command Flow
+### Complete CLI Command Reference Table
 
-1. `parser.parse_args()` → `args`
-2. `args.func(args)` → calls the appropriate `cmd_*`
-3. Each `cmd_*` gets input (args or prompt), calls module functions, formats output (text or JSON).
-
-### Complete Subparser Definitions
-
-| Module | Arguments | Notes |
-|--------|-----------|-------|
-| password | `password` (nargs=?), `-g`, `-j` | Prompts if password empty |
-| email | `email` (nargs=?), `-j` | |
-| url | `url` (nargs=?), `-f` (follow-redirects), `-j` | |
-| file | `file_action` (hash\|create-baseline\|verify), `path`, `-a` (algorithm), `-j` | |
-| 2fa | `twofa_action` (generate-codes\|totp), `secret` (nargs=?), `-n` (count) | |
-| base64 | `action` (encode\|decode), `input` (nargs=?), `-j` | |
-| secret | `action` (scan), `file` (nargs=?), `-t` (text), `-j` | Accepts stdin |
-| jwt | `action` (decode), `token` (nargs=?), `-j` | |
-| uuid | `-n` (count), `-j` | |
-| random | `-l` (length), `-c` (charset), `-j` | |
-| cert | `domain` (nargs=?), `-j` | |
-| whois | `domain` (nargs=?), `-j` | |
-| ip | `ip` (nargs=?), `-j` | |
-| qr | `qr_action` (generate\|decode), `path_or_data` (nargs=?), `-o`, `-v` (validate-url), `-j` | |
-| username | `username` (nargs=?), `-j` | |
+| Subcommand | Positional Arguments | Option Flags | Description |
+|:---|:---|:---|:---|
+| `password` | `[password]` | `-g`, `--generate`<br>`-j`, `--json` | Audits password strength or generates strong passwords |
+| `email` | `[email]` | `-j`, `--json` | Validates email syntax, disposable domains, and typos |
+| `url` | `[url]` | `-f`, `--follow-redirects`<br>`-j`, `--json` | Scans URLs for phishing, suspicious TLDs, and redirects |
+| `file` | `<file_action>` (`hash` \| `create-baseline` \| `verify`)<br>`<path>` | `-a`, `--algorithm` (`md5` \| `sha1` \| `sha256` \| `sha512`)<br>`-j`, `--json` | Calculates file hashes or generates/verifies directory integrity baselines |
+| `2fa` | `<twofa_action>` (`generate-codes` \| `totp`)<br>`[secret]` | `-n`, `--count` (default: 10) | Generates backup codes or computes live RFC 6238 TOTP codes |
+| `base64` | `<action>` (`encode` \| `decode`)<br>`[input]` | `-j`, `--json` | Encodes or decodes UTF-8 Base64 strings |
+| `secret` | `<action>` (`scan`)<br>`[file]` | `-t`, `--text`<br>`-j`, `--json` | Scans text or files for leaked credentials and tokens |
+| `jwt` | `<action>` (`decode`)<br>`[token]` | `-j`, `--json` | Inspects JWT headers, claims, and expiry without signature check |
+| `uuid` | *(none)* | `-n`, `--count` (default: 1)<br>`-j`, `--json` | Generates cryptographically secure UUIDv4 identifiers |
+| `random` | *(none)* | `-l`, `--length` (default: 32)<br>`-c`, `--charset` (`alphanumeric` \| `hex` \| `url-safe` \| `readable`)<br>`-j`, `--json` | Generates secure random strings from configured charsets |
+| `cert` | `[domain]` | `-j`, `--json` | Fetches SSL/TLS X.509 certificate metadata via port 443 |
+| `whois` | `[domain]` | `-j`, `--json` | Queries domain WHOIS registry for registrar and lifecycle dates |
+| `ip` | `[ip]` | `-j`, `--json` | Performs IP geolocation and ISP/organization lookup |
+| `qr` | `<qr_action>` (`generate` \| `decode`)<br>`[path_or_data]` | `-o`, `--output` (default: `qrcode.png`)<br>`-v`, `--validate-url`<br>`-j`, `--json` | Generates QR code PNGs or decodes images with optional URL audit |
+| `username` | `[username]` | `-j`, `--json` | Checks username availability on GitHub, Reddit, and GitLab |
 
 ---
 
-## 3. Password Module
+## 4. Module 1: Password Strength Auditor & Generator (`password/`)
 
-### Overview
+### 4.1 Architecture & Submodules
+The `password/` package provides comprehensive password strength auditing, combinatorial entropy calculation, brute-force estimation across 4 attacker models, Levenshtein-distance dictionary similarity analysis, Have I Been Pwned breach validation, and password/passphrase generation.
 
-The password module scores passwords (0–100), estimates crack time, checks HIBP, and generates strong passwords. It uses five submodules: analyzer, scoring, time_estimator, similarity, generator, plus hibp_checker and utils.
+* [password/analyzer.py](file:///home/priya/Downloads/Security-Toolkit/password/analyzer.py): Extracts structural features, character metrics, and detects weak sequential/keyboard patterns.
+* [password/scoring.py](file:///home/priya/Downloads/Security-Toolkit/password/scoring.py): Computes normalized 0–100 security score and generates tailored mitigation advice.
+* [password/time_estimator.py](file:///home/priya/Downloads/Security-Toolkit/password/time_estimator.py): Computes permutation search spaces and cracking durations.
+* [password/similarity.py](file:///home/priya/Downloads/Security-Toolkit/password/similarity.py): Implements dynamic programming Levenshtein distance against common password lists.
+* [password/generator.py](file:///home/priya/Downloads/Security-Toolkit/password/generator.py): Generates high-entropy passwords and multi-word passphrases.
+* [password/hibp_checker.py](file:///home/priya/Downloads/Security-Toolkit/password/hibp_checker.py): Queries the HIBP Pwned Passwords API using k-anonymity.
+* [password/utils.py](file:///home/priya/Downloads/Security-Toolkit/password/utils.py): Provides the default baseline list of 25 common passwords.
 
-### File: `password/analyzer.py`
+### 4.2 Scoring Formula & Math
 
-**Purpose:** Extract password characteristics used for scoring.
+#### Entropy Model
+Shannon-derived password entropy is calculated as:
+```text
+Entropy = Length * log2(Charset_Size)
+```
+Where `Length` is password length and `Charset_Size` is the active character pool size:
+* Lowercase (`a-z`): +26
+* Uppercase (`A-Z`): +26
+* Digits (`0-9`): +10
+* Symbols (`string.punctuation`): +32
 
-#### Functions
+#### Scoring Metric Allocation (0–100 Points)
+1. **Length Factor (Max 30 pts):**
+   * Length >= 12 characters: +30
+   * Length >= 8 characters: +20
+   * Length >= 6 characters: +10
+   * Length < 6 characters: +(Length * 2)
+2. **Character Variety (Max 25 pts):**
+   * +6.25 points per character category present (lowercase, uppercase, digits, symbols).
+3. **Entropy Factor (Max 25 pts):**
+   * +min(Entropy / 4, 25).
+4. **Weak Pattern Penalties:**
+   * -5 points for each detected pattern: `sequential_chars` (e.g. `abc`, `123`), `repeated_chars` (e.g. `aaa`), `keyboard_pattern` (e.g. `qwerty`, `asdf`), `single_case`, `only_digits`, `only_letters`, `common_prefix` (`password`, `admin`, `user`, `test`, `123`).
+5. **Dictionary Match Penalty:**
+   * -30 points if exact match in top common passwords.
 
-| Function | Signature | Returns | Purpose |
-|----------|-----------|---------|---------|
-| `analyze_password` | `(password: str) -> Dict` | Dict with length, has_lowercase, has_uppercase, has_digits, has_special, character_variety, common_patterns, entropy, unique_chars | Analyze password characteristics |
-| `check_dictionary_match` | `(password: str, dictionary: List[str]) -> Tuple[bool, int]` | (found, position) | Check if password is in common list |
+**Final Score Clamping:** `Score = max(0, min(100, Score))`.
 
-#### Internal Helpers
+#### Score Classification
 
-| Function | Purpose |
-|----------|---------|
-| `_count_character_types` | Count how many of {lowercase, uppercase, digits, symbols} are present (0–4) |
-| `_detect_weak_patterns` | Returns list of pattern names: sequential_chars, repeated_chars, keyboard_pattern, single_case, only_digits, only_letters, common_prefix |
-| `_has_sequential_chars` | Checks for 3+ char sequences in: abc...z, 0-9, qwertyuiop, asdfghjkl, zxcvbnm |
-| `_has_repeated_chars` | True if any 3 consecutive identical chars |
-| `_has_keyboard_pattern` | True if 3+ chars from same keyboard row (qwertyuiop, asdfghjkl, zxcvbnm, 1234567890) |
-| `_calculate_entropy` | `len(password) * log2(charset_size)` where charset_size = 26+26+10+32 based on types used |
+| Score Range | Strength Level |
+|:---|:---|
+| 80.0 <= Score <= 100.0 | **Very Strong** |
+| 60.0 <= Score < 80.0 | **Strong** |
+| 40.0 <= Score < 60.0 | **Moderate** |
+| 20.0 <= Score < 40.0 | **Weak** |
+| 0.0 <= Score < 20.0 | **Very Weak** |
 
-#### Weak Prefixes Checked
+### 4.3 Brute-Force Cracking Estimation
 
-`["password", "admin", "user", "test", "123"]`
+Combinatorial search space for a password of length `L` over character set size `N`:
+```text
+Total Combinations = sum(N^n for n in 1..L)
+Average Attempts Required = Total Combinations / 2
+Estimated Time (seconds) = Average Attempts / Hash Rate (attempts/sec)
+```
 
-### File: `password/scoring.py`
+#### Attacker Hardware Profiles
 
-**Purpose:** Convert analysis into a 0–100 score and recommendations.
+| Profile Name | Hash Rate | Typical Hardware Target |
+|:---|:---|:---|
+| **Home PC** | 1,000 guesses/sec | Unoptimized single CPU core / web rate-limit |
+| **Powerful PC** | 100,000 guesses/sec | Multi-threaded CPU hash evaluation |
+| **GPU Cluster** | 1,000,000 guesses/sec | Dedicated GPU hash array (e.g., NTLM/MD5) |
+| **Botnet / ASIC** | 10,000,000 guesses/sec | Distributed network or ASIC cracking cluster |
 
-#### Scoring Formula
+### 4.4 Have I Been Pwned (HIBP) k-Anonymity Integration
+To verify if a password has been compromised in public data breaches without revealing the password:
+1. The client computes the full SHA-1 hash of the password in uppercase hex: `SHA1("password") = 5BAA61E4C9B93F3F0682250B6CF8331B7EE68FD8`.
+2. The hash is split into a **5-character prefix** (`5BAA6`) and a **35-character suffix** (`1E4C9B93F3F0682250B6CF8331B7EE68FD8`).
+3. An HTTP GET request is sent to `https://api.pwnedpasswords.com/range/5BAA6`.
+4. The API returns a list of matching hash suffixes and their frequency counts.
+5. The local client searches the response list for the suffix. If present, the exact breach count is reported. **The plain password or full hash never leaves the local machine.**
 
-| Factor | Points |
-|--------|--------|
-| Length ≥ 12 | 30 |
-| Length ≥ 8 | 20 |
-| Length ≥ 6 | 10 |
-| Else | length × 2 |
-| Character variety | +6.25 per type (max 25) |
-| Entropy | +entropy/4, capped at 25 |
-| Weak patterns | −5 each |
-| In common list | −30 |
+### 4.5 Levenshtein Distance Similarity
+The function `find_similar_words(password, dictionary, threshold=2)` uses bottom-up dynamic programming:
+```text
+D(i, j) = min(
+    D(i-1, j) + 1,       # Deletion
+    D(i, j-1) + 1,       # Insertion
+    D(i-1, j-1) + cost   # Substitution
+)
+```
+With space optimization and early termination: words whose length delta exceeds the threshold (`abs(len(w1) - len(w2)) > threshold`) are skipped immediately before matrix computation.
 
-**Final score:** `max(0, min(100, score))`
-
-#### Level Mapping
-
-| Score | Level |
-|-------|-------|
-| ≥ 80 | Very Strong |
-| ≥ 60 | Strong |
-| ≥ 40 | Moderate |
-| ≥ 20 | Weak |
-| < 20 | Very Weak |
-
-#### Functions
-
-| Function | Purpose |
-|----------|---------|
-| `calculate_security_score` | Main scoring; returns dict with score, level, recommendations, analysis |
-| `_get_level` | Map score to level string |
-| `_get_recommendations` | Generate recommendations from analysis |
-| `format_report` | Format result as readable text |
-
-### File: `password/time_estimator.py`
-
-**Purpose:** Estimate brute-force crack time.
-
-#### Algorithm
-
-1. Compute charset size from character types (26+26+10+32).
-2. Total combinations = Σ(charset_size^n) for n = 1 to len(password).
-3. Average attempts = total / 2.
-4. Time = average_attempts / attempts_per_second (default 1M/sec).
-
-#### Scenarios
-
-| Attacker | Attempts/sec | Multiplier |
-|----------|--------------|------------|
-| Home PC | 1,000 | ×1000 |
-| Powerful PC | 100,000 | ×10 |
-| GPU cluster | 1,000,000 | ×1 |
-| Botnet | 10,000,000 | ÷10 |
-
-#### Time Formatting
-
-- < 1 sec: "Less than a second"
-- < 60 sec: "X.X seconds"
-- < 3600 sec: "X.X minutes"
-- < 86400 sec: "X.X hours"
-- < 31536000 sec: "X.X days"
-- ≥ 31536000 sec: "X.X years"
-
-### File: `password/similarity.py`
-
-**Purpose:** Find dictionary words within edit distance of the password.
-
-#### Algorithm
-
-- **Levenshtein distance:** Dynamic programming; O(m×n) where m, n are string lengths.
-- **find_similar_words:** For each dictionary word, skip if length diff > threshold; compute distance; return up to 5 words with distance ≤ threshold (default 2).
-
-### File: `password/generator.py`
-
-**Purpose:** Generate strong passwords and passphrases.
-
-#### `generate_password(length=16)`
-
-- Charset: letters + digits + "!@#$%^&*", excluding 0, O, 1, l, I.
-- Ensures at least one of each: lowercase, uppercase, digit, symbol.
-- Uses `random.choice` (not `secrets`).
-- Shuffles and truncates to length.
-
-#### `generate_passphrase(word_count=4)`
-
-- Word list: apple, banana, cherry, dragon, eagle, forest, garden, hammer, island, jungle, knight, lemon, mountain, ocean, planet, queen, river, sunset, tiger, valley, water, yellow, alpha, bravo.
-- Picks `min(word_count, len(words))` random words.
-- Joins with hyphens, capitalized.
-
-### File: `password/hibp_checker.py`
-
-**Purpose:** Check if password appears in Have I Been Pwned breaches.
-
-#### Algorithm (k-anonymity)
-
-1. SHA1(password) → full_hash (uppercase hex).
-2. Prefix = first 5 chars, suffix = rest.
-3. GET `https://api.pwnedpasswords.com/range/{prefix}`.
-4. Response: lines of `suffix:count`.
-5. Match suffix locally; if found, return (True, count).
-
-**Privacy:** Full password never sent. Only hash prefix (5 chars) is shared.
-
-#### Constants
-
-- `HIBP_API = "https://api.pwnedpasswords.com/range/"`
-- `HAS_REQUESTS`: True if `requests` import succeeds.
-
-### File: `password/utils.py`
-
-**Purpose:** Load common password list for dictionary and similarity checks.
-
-#### `load_dictionary() -> list`
-
-Returns 25 common passwords: 123456, password, 123456789, 12345678, 12345, qwerty, abc123, 111111, admin, letmein, welcome, monkey, dragon, master, sunshine, princess, football, iloveyou, hello, shadow, password1, qwerty123, admin123, test123, trustno1.
+### 4.6 JSON Output Schema (`password -j`)
+```json
+{
+  "score": 85.0,
+  "level": "Very Strong",
+  "recommendations": [
+    "Good job! Your password meets strong security practices."
+  ],
+  "time_to_crack": "14.2 years",
+  "hibp_breached": false
+}
+```
 
 ---
 
-## 4. Email Validator Module
+## 5. Module 2: Email Validator & Sanitizer (`email_validator/`)
 
-### File: `email_validator/validator.py`
+### 5.1 Overview & Responsibilities
+The `email_validator/` package audits email addresses against RFC 5321 / 5322 constraints, flags disposable temporary mailbox providers, identifies high-risk administrative role accounts, and suggests typo corrections for major email providers.
 
-**Purpose:** Validate email format and flag issues.
+* [email_validator/validator.py](file:///home/priya/Downloads/Security-Toolkit/email_validator/validator.py): Regex matching, length boundary evaluation, structural normalization, report formatter.
+* [email_validator/disposable.py](file:///home/priya/Downloads/Security-Toolkit/email_validator/disposable.py): Disposable domain datasets, role prefix lists, common typo mapping dictionaries.
 
-#### Constants
+### 5.2 Validation Pipeline & Specifications
+1. **Length Boundaries:**
+   * Maximum Total Length: 254 characters (RFC 5321).
+   * Maximum Local Part (username): 64 characters.
+   * Maximum Domain Part: 253 characters.
+2. **Grammar & Pattern:**
+   ```regex
+   ^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$
+   ```
+3. **Disposable Domain Interception:**
+   Audits the domain against known disposable email services: `tempmail.com`, `temp-mail.org`, `guerrillamail.com`, `10minutemail.com`, `mailinator.com`, `throwaway.email`, `fakeinbox.com`, `trashmail.com`, `yopmail.com`, `maildrop.cc`, `tempail.com`, `getnada.com`, `sharklasers.com`, `guerrillamail.info`, `grr.la`, `guerrillamail.org`, `spam4.me`, `dispostable.com`, `mailnesia.com`, `tempinbox.com`, `mohmal.com`, `emailondeck.com`, `mintemail.com`, `inboxkitten.com`.
+4. **Role-Based Address Identification:**
+   Flags generic organizational mailboxes that do not belong to individual users: `admin`, `info`, `support`, `contact`, `help`, `sales`, `noreply`, `no-reply`, `mailer-daemon`, `postmaster`, `webmaster`, `root`.
+5. **Typo Correction Engine:**
+   Detects common top-level domain and mail host typos:
+   * `gmail.con`, `gmail.cmo`, `gmial.com`, `gmai.com` → `gmail.com`
+   * `yaho.com`, `yahooo.com`, `yahoocom` → `yahoo.com`
+   * `outlok.com` → `outlook.com`
+   * `hotmial.com`, `hotmal.com` → `hotmail.com`
 
-- `EMAIL_PATTERN`: `^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$`
-- `MAX_LOCAL = 64`, `MAX_DOMAIN = 253`, `MAX_TOTAL = 254`
+### 5.3 Data Class: `ValidationResult`
+```python
+@dataclass
+class ValidationResult:
+    valid: bool
+    email: str
+    issues: List[str] = field(default_factory=list)
+    suggestions: List[str] = field(default_factory=list)
+    is_disposable: bool = False
+    is_role_address: bool = False
+    typo_correction: Optional[str] = None
+```
 
-#### Data Class: `ValidationResult`
-
-| Field | Type | Description |
-|-------|------|-------------|
-| valid | bool | Format valid |
-| email | str | Input email (normalized) |
-| issues | List[str] | List of issues |
-| suggestions | List[str] | Suggestions |
-| is_disposable | bool | Disposable domain |
-| is_role_address | bool | Role address (admin@, etc.) |
-| typo_correction | str | Corrected email if typo |
-
-#### Checks Performed
-
-1. Empty, length > 254
-2. Missing @, invalid format (not exactly 2 parts)
-3. Local/domain length limits
-4. Regex format
-5. Typo in domain (COMMON_TYPOS)
-6. Disposable domain (DISPOSABLE_DOMAINS)
-7. Role address (ROLE_PREFIXES)
-
-### File: `email_validator/disposable.py`
-
-**Constants:**
-
-- **DISPOSABLE_DOMAINS:** tempmail.com, temp-mail.org, guerrillamail.com, 10minutemail.com, mailinator.com, throwaway.email, fakeinbox.com, trashmail.com, yopmail.com, maildrop.cc, tempail.com, getnada.com, sharklasers.com, guerrillamail.info, grr.la, guerrillamail.org, spam4.me, dispostable.com, mailnesia.com, tempinbox.com, mohmal.com, emailondeck.com, mintemail.com, inboxkitten.com
-- **ROLE_PREFIXES:** admin, info, support, contact, help, sales, noreply, no-reply, mailer-daemon, postmaster, webmaster, root
-- **COMMON_TYPOS:** gmail.con→gmail.com, gmail.cmo→gmail.com, gmial.com→gmail.com, gmai.com→gmail.com, yaho.com→yahoo.com, yahooo.com→yahoo.com, yahoocom→yahoo.com, outlok.com→outlook.com, hotmial.com→hotmail.com, hotmal.com→hotmail.com
-
----
-
-## 5. URL Analyzer Module
-
-### File: `url_analyzer/analyzer.py`
-
-**Purpose:** Analyze URLs for phishing and safety indicators.
-
-#### Constants
-
-- **PHISHING_KEYWORDS:** login, signin, verify, account, secure, update, confirm, banking, paypal, amazon, apple, microsoft, password, suspended, locked, urgent, action-required, click-here
-- **SUSPICIOUS_TLDS:** .tk, .ml, .ga, .cf, .gq, .xyz, .top, .work
-- **TYPOSQUAT_PATTERNS:** (regex, brand) — goog[1l]e→google, paypa[1l]→paypal, amaz[o0]n→amazon, faceb[o0]ok→facebook, micros[o0]ft→microsoft, app[1l]e→apple, netf[1l]ix→netflix
-
-#### Data Class: `AnalysisResult`
-
-| Field | Type |
-|-------|------|
-| url | str |
-| parsed | Optional[dict] |
-| safe | bool |
-| issues | List[str] |
-| warnings | List[str] |
-| final_url | str |
-| uses_https | bool |
-| domain | str |
-
-#### Checks Performed
-
-1. Add https:// if no scheme
-2. Parse with `urllib.parse.urlparse`
-3. Decode punycode (idna) if available
-4. HTTPS check
-5. Suspicious TLD check
-6. Phishing keywords in path/query
-7. Typosquatting (flag if domain matches typo pattern but not exact brand)
-8. Subdomain trick (e.g. paypal.evil.com — brand in subdomain, not root)
-9. Follow redirects if `follow_redirects=True` (requests.get)
+### 5.4 JSON Output Schema (`email -j`)
+```json
+{
+  "valid": true,
+  "email": "admin@gmial.com",
+  "issues": [],
+  "suggestions": [
+    "Did you mean: admin@gmail.com?",
+    "Role address (admin@) - often shared/non-personal"
+  ],
+  "is_disposable": false,
+  "is_role_address": true,
+  "typo_correction": "admin@gmail.com"
+}
+```
 
 ---
 
-## 6. File Integrity Module
+## 6. Module 3: URL & Phishing Analyzer (`url_analyzer/`)
 
-### File: `file_integrity/hasher.py`
+### 6.1 Overview & Responsibilities
+The `url_analyzer/` module scans URLs for phishing indicators, malicious homograph / typosquatting attacks, suspicious top-level domains, embedded brand deception inside subdomains, and optionally traces HTTP redirect chains.
 
-**Purpose:** Compute file hashes.
+* [url_analyzer/analyzer.py](file:///home/priya/Downloads/Security-Toolkit/url_analyzer/analyzer.py): Main URL parsing, IDN punycode decoding, heuristic evaluation, redirect following, report formatting.
 
-#### Constants
+### 6.2 Phishing Detection Heuristics
 
-- `SUPPORTED_ALGORITHMS = ("md5", "sha1", "sha256", "sha512")`
-- `DEFAULT_ALGORITHM = "sha256"`
-- `CHUNK_SIZE = 65536` (64KB)
+1. **Protocol Sanitization:** Automatically prepends `https://` if no scheme is specified. Flags insecure plain `http://` connections.
+2. **Internationalized Domain Names (IDN) & Punycode:** Uses `idna.decode()` to translate Punycode representations (`xn--...`) into Unicode to reveal homoglyph spoofing attempts.
+3. **High-Risk Top-Level Domains (`SUSPICIOUS_TLDS`):**
+   Flags TLDs frequently abused in automated malicious campaigns: `.tk`, `.ml`, `.ga`, `.cf`, `.gq`, `.xyz`, `.top`, `.work`.
+4. **Phishing Keyword Detection in Path & Query:**
+   Scans the full URI path and query string for high-risk social engineering terms: `login`, `signin`, `verify`, `account`, `secure`, `update`, `confirm`, `banking`, `paypal`, `amazon`, `apple`, `microsoft`, `password`, `suspended`, `locked`, `urgent`, `action-required`, `click-here`.
+5. **Brand Typosquatting Regex Matching:**
+   Uses specialized regular expressions to catch visual substitutions:
+   * `goog[1l]e` (targeting Google)
+   * `paypa[1l]` (targeting PayPal)
+   * `amaz[o0]n` (targeting Amazon)
+   * `faceb[o0]ok` (targeting Facebook)
+   * `micros[o0]ft` (targeting Microsoft)
+   * `app[1l]e` (targeting Apple)
+   * `netf[1l]ix` (targeting Netflix)
+   * *Rule:* Only flags if the domain matches the typo pattern but is **not** the legitimate brand domain.
+6. **Subdomain Brand Spoofing:**
+   Detects deceptive architectures where a recognized brand appears in the subdomain while hosted on an unrelated root domain (e.g. `paypal.com.evil-portal.net`).
+7. **HTTP Redirect Tracing:**
+   When invoked with `-f` / `--follow-redirects`, initiates an HTTP GET request with `requests` (5-second timeout) to trace through 301/302/307 redirects and reveal the destination endpoint.
 
-#### Functions
+### 6.3 Data Class: `AnalysisResult`
+```python
+@dataclass
+class AnalysisResult:
+    url: str
+    parsed: Optional[dict] = None
+    safe: bool = True
+    issues: List[str] = field(default_factory=list)
+    warnings: List[str] = field(default_factory=list)
+    final_url: str = ""
+    uses_https: bool = False
+    domain: str = ""
+```
 
-| Function | Purpose |
-|----------|---------|
-| `compute_hash(data, algorithm)` | Hash raw bytes with hashlib |
-| `compute_file_hash(filepath, algorithm)` | Chunked read; returns None on error |
-
-### File: `file_integrity/manifest.py`
-
-**Purpose:** Create and verify integrity baselines.
-
-#### `create_manifest(directory, algorithm, exclude_patterns)`
-
-- Walks with `base.rglob("*")`
-- Excludes: __pycache__, .git, .gitignore (or custom)
-- Returns: `{algorithm, files: {rel_path: {hash, size}}}`
-
-#### `verify_manifest(directory, manifest)`
-
-- For each file in manifest: recompute hash; missing → missing list; different → changed list
-- For each file on disk (excluding __pycache__, .git, manifest.json): not in manifest → added list
-- Returns: `{ok, matched, changed, added, missing}`
-
-#### `save_manifest` / `load_manifest`
-
-- JSON read/write; returns bool / Optional[Dict]
-
----
-
-## 7. 2FA Module
-
-### File: `twofa/backup_codes.py`
-
-**Purpose:** Generate backup codes.
-
-#### Format
-
-- `XXXX-XXXX` (8 chars total)
-- Charset: `ABCDEFGHJKLMNPQRSTUVWXYZ23456789` (no 0, O, 1, I, L)
-
-#### Functions
-
-| Function | Purpose |
-|----------|---------|
-| `generate_backup_codes(count=10, length=8)` | Random choice; set for uniqueness |
-| `validate_backup_code_format(code)` | Check format |
-| `format_backup_codes_report(codes)` | Format for display |
-
-### File: `twofa/totp.py`
-
-**Purpose:** Generate TOTP codes (RFC 6238).
-
-#### With pyotp
-
-- `pyotp.TOTP(secret, digits=6, interval=30).now()`
-
-#### Fallback (no pyotp)
-
-1. Strip spaces, uppercase secret
-2. Base32 decode (add padding for length % 8)
-3. Counter = `time.time() // 30`
-4. HMAC-SHA1(key, counter_bytes)
-5. Dynamic truncation: offset = last byte & 0x0F; extract 4 bytes, & 0x7FFFFFFF, mod 10^6, zero-pad
-
-**Error:** Invalid secret returns `"Error"` (never 000000).
-
-#### Functions
-
-| Function | Purpose |
-|----------|---------|
-| `generate_totp(secret, digits=6, interval=30)` | Current TOTP code |
-| `get_current_code(secret)` | Alias for 6-digit, 30-sec |
-| `get_otpauth_uri(secret, name, issuer)` | otpauth:// URI for QR |
+### 6.4 JSON Output Schema (`url -j`)
+```json
+{
+  "url": "http://goog1e.com/login",
+  "safe": false,
+  "domain": "goog1e.com",
+  "uses_https": false,
+  "issues": [
+    "Possible typosquatting of google"
+  ],
+  "warnings": [
+    "URL uses HTTP (not secure)",
+    "Contains 'login' - common in phishing URLs"
+  ],
+  "final_url": "http://goog1e.com/login"
+}
+```
 
 ---
 
-## 8. Base64 Module
+## 7. Module 4: File Integrity & Manifest Verifier (`file_integrity/`)
 
-### File: `base64_tool/encoder.py`
+### 7.1 Architecture & Submodules
+The `file_integrity/` package provides cryptographically sound file hashing and directory-wide baseline snapshotting to detect unauthorized file tampering, additions, and deletions.
 
-**Purpose:** Encode/decode Base64.
+* [file_integrity/hasher.py](file:///home/priya/Downloads/Security-Toolkit/file_integrity/hasher.py): Chunked, low-memory file hashing engine supporting MD5, SHA-1, SHA-256, and SHA-512.
+* [file_integrity/manifest.py](file:///home/priya/Downloads/Security-Toolkit/file_integrity/manifest.py): Recursive directory traversal, exclusion filtering, `manifest.json` generation and comparison.
 
-#### Functions
+### 7.2 Chunked File Hashing
+To prevent memory exhaustion when processing gigabyte-scale binaries, `compute_file_hash` reads data in 64 KB chunks:
+```python
+CHUNK_SIZE = 65536  # 64 KB buffer
+with open(filepath, "rb") as f:
+    while chunk := f.read(CHUNK_SIZE):
+        hasher.update(chunk)
+```
+* **Supported Algorithms:** `md5`, `sha1`, `sha256` (default), `sha512`.
 
-| Function | Returns | Purpose |
-|----------|---------|---------|
-| `encode_base64(text, encoding="utf-8")` | (str, Optional[str]) | Encode; error=None on success |
-| `decode_base64(encoded, encoding="utf-8")` | (str, Optional[str]) | Decode; strips whitespace/newlines first |
-| `is_valid_base64(s)` | bool | Check if decodable |
-| `format_base64_report(mode, input_str, output_str, error)` | str | Format report |
-| `_truncate(s, max_len)` | str | Truncate with ellipsis |
+### 7.3 Baseline Manifest Lifecycle
+1. **Baseline Creation (`create-baseline`):**
+   * Recursively discovers all files in the target directory using `pathlib.Path.rglob("*")`.
+   * Automatically skips repository and build metadata: `.git`, `__pycache__`, `.gitignore`, and existing `manifest.json`.
+   * Computes the cryptographic digest and file size in bytes for each file.
+   * Serializes the baseline to `<directory>/manifest.json`.
+2. **Verification (`verify`):**
+   * Reads and parses `manifest.json`.
+   * **Missing Files:** Files listed in the manifest that no longer exist on disk.
+   * **Modified Files:** Files whose newly computed hash does not match the baseline hash.
+   * **Added Files:** New files present on disk that were not recorded in the baseline.
+   * **Matched Files:** Files whose hash and existence exactly match the baseline.
 
----
+### 7.4 Manifest File Schema (`manifest.json`)
+```json
+{
+  "algorithm": "sha256",
+  "created": "2026-08-23T12:00:00.000000",
+  "files": {
+    "main.py": {
+      "hash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "size": 23078
+    }
+  }
+}
+```
 
-## 9. Secret Detector Module
-
-### File: `secret_detector/patterns.py`
-
-**Purpose:** Define regex patterns for secret detection.
-
-#### SECRET_PATTERNS (name, regex, description)
-
-| Name | Pattern | Description |
-|------|---------|-------------|
-| aws_key | `AKIA[0-9A-Z]{16}` | AWS Access Key ID |
-| aws_secret | `aws_secret_access_key\s*=\s*['\"]?([A-Za-z0-9/+=]{40})` | AWS Secret Key |
-| github_token | `ghp_[A-Za-z0-9]{36}` | GitHub PAT |
-| github_oauth | `gho_[A-Za-z0-9]{36}` | GitHub OAuth |
-| slack_token | `xox[baprs]-[0-9]{10,13}-[0-9]{10,13}[a-zA-Z0-9-]*` | Slack Token |
-| stripe_key | `sk_live_[0-9a-zA-Z]{24,}` | Stripe Secret |
-| stripe_pk | `pk_live_[0-9a-zA-Z]{24,}` | Stripe Publishable |
-| generic_api_key | `(api_key|apikey)\s*[:=]\s*['\"]?([a-zA-Z0-9_\-]{20,})` | Generic API Key |
-| bearer_token | `bearer\s+([a-zA-Z0-9_\-\.]{20,})` | Bearer Token |
-| jwt | `eyJ[A-Za-z0-9_-]{10,}\.eyJ...\.[A-Za-z0-9_-]{10,}` | JWT Token |
-| private_key | `-----BEGIN (?:RSA \|EC \|DSA )?PRIVATE KEY-----` | Private Key |
-| password_in_config | `(password|passwd|pwd)\s*[:=]\s*['\"]([^'\"]{8,})['\"]` | Password in config |
-| secret_in_config | `(secret)\s*[:=]\s*['\"]([^'\"]{8,})['\"]` | Secret in config |
-
-### File: `secret_detector/detector.py`
-
-**Purpose:** Scan text or files for secrets.
-
-#### Data Class: `DetectionResult`
-
-| Field | Type |
-|-------|------|
-| found | bool |
-| secrets | List[dict] |
-| total_count | int |
-
-Each secret dict: `{type, description, snippet, line}`. Snippet is masked (first/last 4 chars).
-
-#### Functions
-
-| Function | Purpose |
-|----------|---------|
-| `scan_text(text)` | For each pattern, finditer; collect matches |
-| `scan_file(filepath)` | Read file, scan_text; returns (DetectionResult, error) |
-| `_mask_secret(s, show_chars=4)` | First N + "..." + last N |
-| `format_detection_report(result, source)` | Format report (max 20 secrets shown) |
+### 7.5 JSON Output Schema (`file verify -j`)
+```json
+{
+  "ok": false,
+  "matched": ["main.py"],
+  "changed": [
+    {
+      "path": "config.json",
+      "expected": "a1b2c3...",
+      "actual": "d4e5f6..."
+    }
+  ],
+  "added": ["backdoor.py"],
+  "missing": ["secrets.env"]
+}
+```
 
 ---
 
-## 10. JWT Decoder Module
+## 8. Module 5: Two-Factor Authentication — TOTP & Backup Codes (`twofa/`)
 
-### File: `jwt_decoder/decoder.py`
+### 8.1 Overview & Submodules
+The `twofa/` package implements Time-Based One-Time Password (TOTP) generation in strict compliance with RFC 6238 and disambiguated emergency backup code generation.
 
-**Purpose:** Decode JWT without verifying signature.
+* [twofa/backup_codes.py](file:///home/priya/Downloads/Security-Toolkit/twofa/backup_codes.py): High-entropy backup code generator with visual disambiguation.
+* [twofa/totp.py](file:///home/priya/Downloads/Security-Toolkit/twofa/totp.py): Dual-mode RFC 6238 TOTP engine (`pyotp` + pure Python HMAC-SHA1 fallback).
 
-#### Data Class: `DecodeResult`
+### 8.2 Disambiguated Backup Codes
+* **Format:** `XXXX-XXXX` (8 characters partitioned by a central hyphen).
+* **Alphabet:** `ABCDEFGHJKLMNPQRSTUVWXYZ23456789` (32 characters).
+* **Visual Disambiguation:** Characters prone to OCR/human transcription errors (`0`, `O`, `1`, `I`, `L`) are strictly excluded.
+* **Collision Resistance:** Generated codes are stored in a set to guarantee 100% uniqueness in batch output.
 
-| Field | Type |
-|-------|------|
-| valid | bool |
-| header | Optional[Dict] |
-| payload | Optional[Dict] |
-| error | Optional[str] |
-| expired | bool |
-| expires_at | Optional[float] |
+### 8.3 TOTP Engine & Pure Python Fallback (RFC 6238 / RFC 4226)
+When `pyotp` is installed, TOTP codes are generated via `pyotp.TOTP(secret).now()`. When `pyotp` is not available, the module falls back to its built-in, zero-dependency HMAC-SHA1 implementation:
 
-#### Algorithm
-
-1. Split by `.`; expect 3 parts
-2. Base64url decode: replace `-`→`+`, `_`→`/`, add padding
-3. JSON parse header and payload
-4. If `exp` in payload: `expired = time.time() > exp`
-
-**Important:** No signature verification. Inspection only.
-
----
-
-## 11. UUID and Random Modules
-
-### File: `uuid_gen/generator.py`
-
-**Purpose:** Generate UUIDs.
-
-- Uses `uuid.uuid4()`
-- `generate_uuids(count)`: count clamped to 1–100
-
-### File: `random_gen/generator.py`
-
-**Purpose:** Generate cryptographically secure random strings.
-
-#### Charsets
-
-| Name | Value |
-|------|-------|
-| alphanumeric | ascii_letters + digits |
-| hex | hexdigits.upper() |
-| url-safe | ascii_letters + digits + "-_" |
-| readable | Excludes 0, O, 1, l, I |
-
-- Uses `secrets.choice(chars)` for each character
-- Length clamped to 1–1024
+1. **Secret Normalization:** Strips whitespace, converts to uppercase, and applies Base32 padding (`=` up to multiple of 8).
+2. **Time Step Counter:** Computes interval count: `T = int(time.time() // 30)`.
+3. **HMAC-SHA1 Digest:** Packs `T` into an 8-byte big-endian integer:
+   ```text
+   HMAC = hmac.new(base32_decoded_key, struct.pack(">Q", T), hashlib.sha1).digest()
+   ```
+4. **Dynamic Truncation:**
+   * Extracts offset from lowest 4 bits of the 20-byte digest: `offset = HMAC[19] & 0x0F`.
+   * Extracts a 4-byte big-endian slice: `P = HMAC[offset : offset+4]`.
+   * Clears the sign bit: `Binary = struct.unpack(">I", P)[0] & 0x7FFFFFFF`.
+5. **Modulo Reduction & Formatting:**
+   ```text
+   Code = f"{(Binary % 1000000):06d}"
+   ```
+* **Error Safety:** Invalid Base32 secrets return `"Error"` (preventing false positive `000000` tokens).
 
 ---
 
-## 12. Certificate Info Module
+## 9. Module 6: Base64 Encoder / Decoder (`base64_tool/`)
 
-### File: `certificate_info/inspector.py`
+### 9.1 Overview & Submodules
+The `base64_tool/` module provides reliable UTF-8 Base64 encoding, decoding, validation, and error trapping for obfuscated strings and payloads.
 
-**Purpose:** Fetch SSL/TLS certificate for a domain.
+* [base64_tool/encoder.py](file:///home/priya/Downloads/Security-Toolkit/base64_tool/encoder.py): Encoders, decoders, padding normalizers, and formatting utilities.
 
-#### Data Class: `CertInfo`
+### 9.2 Technical Details
+* **Decoding Normalization:** Automatically strips surrounding whitespace, newlines, and trailing carriage returns before calling `base64.b64decode`.
+* **UTF-8 Decoding Guarantee:** Successfully handles binary payload conversion to UTF-8 strings or captures `UnicodeDecodeError` / `binascii.Error` gracefully without terminating the CLI.
 
-| Field | Type |
-|-------|------|
-| domain | str |
-| success | bool |
-| error | Optional[str] |
-| subject | Dict |
-| issuer | Dict |
-| not_before | Optional[str] |
-| not_after | Optional[str] |
-| san_list | List[str] |
-| serial_number | Optional[str] |
-| version | Optional[int] |
-
-#### Implementation
-
-1. Strip domain; remove scheme/port if present
-2. `socket.create_connection((domain, 443))`
-3. `ssl.create_default_context().wrap_socket(..., server_hostname=domain)`
-4. `getpeercert()` → dict
-5. Parse subject/issuer from list of `((attr, value),)` tuples
-6. Extract DNS from subjectAltName
-
-**Errors:** SSLError, timeout, gaierror, generic Exception.
+### 9.3 JSON Output Schema (`base64 encode/decode -j`)
+```json
+{
+  "action": "decode",
+  "input": "aGVsbG8=",
+  "output": "hello",
+  "error": null
+}
+```
 
 ---
 
-## 13. WHOIS Lookup Module
+## 10. Module 7: Secret & API Key Leak Detector (`secret_detector/`)
 
-### File: `whois_lookup/lookup.py`
+### 10.1 Overview & Submodules
+The `secret_detector/` module scans text streams, source code files, configuration files, and `stdin` to detect leaked high-privilege credentials, API keys, private certificates, and tokens.
 
-**Purpose:** Query WHOIS for domain registration.
+* [secret_detector/patterns.py](file:///home/priya/Downloads/Security-Toolkit/secret_detector/patterns.py): Compiled regular expression catalog for known provider signatures.
+* [secret_detector/detector.py](file:///home/priya/Downloads/Security-Toolkit/secret_detector/detector.py): Multiline scanning engine, match extraction, snippet redactor, and reporter.
 
-#### Data Class: `WhoisResult`
+### 10.2 Supported Secret Signature Catalog
 
-| Field | Type |
-|-------|------|
-| domain | str |
-| success | bool |
-| error | Optional[str] |
-| registrar | Optional[str] |
-| creation_date | Optional[str] |
-| expiration_date | Optional[str] |
-| updated_date | Optional[str] |
-| name_servers | List[str] |
-| raw_text | Optional[str] |
+| Provider / Identifier | Signature Pattern Regex | Description |
+|:---|:---|:---|
+| **AWS Access Key ID** | `AKIA[0-9A-Z]{16}` | AWS IAM User / Root API Access Key |
+| **AWS Secret Access Key** | `aws_secret_access_key\s*=\s*['"]?([A-Za-z0-9/+=]{40})` | 40-character AWS Secret Key parameter |
+| **GitHub Personal Access Token** | `ghp_[A-Za-z0-9]{36}` | GitHub Classic Personal Access Token |
+| **GitHub OAuth Token** | `gho_[A-Za-z0-9]{36}` | GitHub OAuth App Access Token |
+| **Slack Token** | `xox[baprs]-[0-9]{10,13}-[0-9]{10,13}[a-zA-Z0-9-]*` | Slack Bot, User, or App API Token |
+| **Stripe Secret Key** | `sk_live_[0-9a-zA-Z]{24,}` | Stripe Live Secret Key |
+| **Stripe Publishable Key** | `pk_live_[0-9a-zA-Z]{24,}` | Stripe Live Publishable Key |
+| **Generic API Key** | `(api_key\|apikey)\s*[:=]\s*['"]?([a-zA-Z0-9_\-]{20,})` | Generic API Key assignment in code/config |
+| **Bearer Token** | `bearer\s+([a-zA-Z0-9_\-\.]{20,})` | Authorization Header Bearer Token |
+| **JSON Web Token (JWT)** | `eyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}` | Compact RFC 7519 JWT String |
+| **RSA/EC/DSA Private Key** | `-----BEGIN (?:RSA \|EC \|DSA )?PRIVATE KEY-----` | PKCS#1 / PKCS#8 Unencrypted Private Key |
+| **Password in Config** | `(password\|passwd\|pwd)\s*[:=]\s*['"]([^'"]{8,})['"]` | Hardcoded password in configuration |
+| **Secret in Config** | `(secret)\s*[:=]\s*['"]([^'"]{8,})['"]` | Hardcoded secret parameter in config |
 
-#### Implementation
+### 10.3 Snippet Redaction & Masking
+To prevent re-exposing sensitive credentials in terminal logs or reports, `_mask_secret(snippet, show_chars=4)` truncates the credential by preserving only the first 4 and last 4 characters:
+```text
+"ghp_1234567890abcdef1234567890abcdef" -> "ghp_...cdef"
+```
 
-- Uses `python-whois` (`whois.whois(domain)`)
-- Date formatting: datetime → "%Y-%m-%d %H:%M:%S"; list → first element
-- name_servers: list of first 10, lowercased
-
----
-
-## 14. IP Geolocation Module
-
-### File: `ip_geolocation/lookup.py`
-
-**Purpose:** Look up IP location.
-
-#### Data Class: `IpGeoResult`
-
-| Field | Type |
-|-------|------|
-| ip | str |
-| success | bool |
-| error | Optional[str] |
-| country | Optional[str] |
-| region | Optional[str] |
-| city | Optional[str] |
-| isp | Optional[str] |
-| org | Optional[str] |
-| lat | Optional[float] |
-| lon | Optional[float] |
-| timezone | Optional[str] |
-
-#### Implementation
-
-- API: `http://ip-api.com/json/{ip}?fields=...`
-- Localhost (127.0.0.1, ::1, localhost): returns hardcoded "Local", "Localhost", "Loopback"
-- Rate limit: 45 req/min (ip-api.com)
+### 10.4 JSON Output Schema (`secret scan -j`)
+```json
+{
+  "found": true,
+  "count": 1,
+  "secrets": [
+    {
+      "type": "github_token",
+      "description": "GitHub Personal Access Token",
+      "snippet": "ghp_...cdef",
+      "line": 42
+    }
+  ]
+}
+```
 
 ---
 
-## 15. QR Tool Module
+## 11. Module 8: JWT Inspector & Claims Decoder (`jwt_decoder/`)
 
-### File: `qr_tool/qr_handler.py`
+### 11.1 Overview & Submodules
+The `jwt_decoder/` module performs zero-dependency offline decoding, header parsing, payload extraction, and expiration time auditing on RFC 7519 JSON Web Tokens.
 
-**Purpose:** Generate and decode QR codes.
+* [jwt_decoder/decoder.py](file:///home/priya/Downloads/Security-Toolkit/jwt_decoder/decoder.py): Base64URL segment parser, JSON serializer, expiration evaluator.
 
-#### Generate
+### 11.2 Decoding Algorithm & Expiration Check
+1. **Segment Splitting:** The JWT string is split by the `.` delimiter into three segments: `Header`, `Payload`, and `Signature`.
+2. **Base64URL Normalization:** Replaces `-` with `+`, `_` with `/`, and computes necessary `=` padding (`len % 4`).
+3. **JSON Deserialization:** Decodes UTF-8 strings and parses JSON objects for both Header and Payload.
+4. **Temporal Expiration Validation:**
+   If the `exp` (Expiration Time) claim is present in the payload, evaluates:
+   ```python
+   is_expired = time.time() > float(payload["exp"])
+   ```
+   Formats the expiration timestamp into an ISO-formatted UTC datetime string.
+5. **Security Notice:** The tool explicitly notes that signatures are **not** verified locally and serves as an inspection utility.
 
-- Library: `qrcode`
-- `QRCode(version=1, box_size=10, border=2)`
-- `add_data()` → `make(fit=True)` → `make_image()` → `save()`
-- Creates parent dirs if needed
-
-#### Decode
-
-- Library: `pyzbar` + PIL
-- `Image.open()` → `pyzbar.decode()`
-- Extracts UTF-8 from each barcode
-- If `validate_url=True` and data is URL: calls `url_analyzer.analyze_url()` for safety
-
-#### Platform Note
-
-- pyzbar import wrapped in `try/except Exception`; `HAS_PYZBAR=False` on failure
-- On Windows, pyzbar often needs libzbar DLL; generate works without it
-
-#### Data Class: `DecodeResult`
-
-| Field | Type |
-|-------|------|
-| success | bool |
-| data | List[str] |
-| error | Optional[str] |
-| url_safe | Optional[bool] |
-
----
-
-## 16. Username Checker Module
-
-### File: `username_checker/checker.py`
-
-**Purpose:** Check if username exists on GitHub, Reddit, GitLab.
-
-#### PLATFORMS
-
-| Platform | URL | Check |
-|----------|-----|-------|
-| GitHub | `https://api.github.com/users/{username}` | 404 = available |
-| Reddit | `https://www.reddit.com/user/{username}/about.json` | 404 = available |
-| GitLab | `https://gitlab.com/api/v4/users?username={username}` | 200 + empty list = available |
-
-#### Data Classes
-
-- **PlatformResult:** platform, available (bool), error
-- **CheckResult:** username, success, error, results (List[PlatformResult])
-
-#### Validation
-
-- Username: alphanumeric, underscore, hyphen only
+### 11.3 JSON Output Schema (`jwt decode -j`)
+```json
+{
+  "valid": true,
+  "header": {
+    "alg": "HS256",
+    "typ": "JWT"
+  },
+  "payload": {
+    "sub": "1234567890",
+    "name": "Alice",
+    "exp": 1771829400
+  },
+  "expired": false,
+  "expires_at": 1771829400.0,
+  "error": null
+}
+```
 
 ---
 
-## 17. Test Suite
+## 12. Module 9: UUID Generator (`uuid_gen/`)
 
-### File: `run_tests.py`
+### 12.1 Overview & Submodules
+The `uuid_gen/` package provides standard RFC 4122 Version 4 (random) Universally Unique Identifier generation.
 
-**Purpose:** Run all tools via subprocess to verify they work.
+* [uuid_gen/generator.py](file:///home/priya/Downloads/Security-Toolkit/uuid_gen/generator.py): Batch generation and bounded parameter enforcement.
 
-#### Implementation
+### 12.2 Technical Details
+* **Implementation:** Leverages Python's standard `uuid.uuid4()`, which utilizes OS cryptographic randomness (`os.urandom`).
+* **Bound Limits:** Requested count is clamped to the range `[1, 100]` to prevent resource starvation.
 
-- `run_test(args, desc, cwd)`: `subprocess.run([sys.executable, "main.py"] + args, capture_output=True, text=True, timeout=30)`
-- Success = returncode 0 (except error cases where 1 is expected)
-- File baseline tests: `tempfile.mkdtemp()`, create sample.txt, create-baseline, verify, rmtree
-- QR tests: generate test_qr.png, decode, unlink
-- Error case: file hash nonexistent → expect returncode 1
-
-#### Test Count
-
-36 tests covering all modules, JSON output, and error paths.
+### 12.3 JSON Output Schema (`uuid -n 2 -j`)
+```json
+{
+  "uuids": [
+    "c8a1b2c3-d4e5-4f6a-8b9c-0d1e2f3a4b5c",
+    "f9e8d7c6-b5a4-4f3e-2d1c-0b9a8f7e6d5c"
+  ],
+  "count": 2
+}
+```
 
 ---
 
-## 18. Dependencies and Configuration
+## 13. Module 10: Cryptographic Random String Generator (`random_gen/`)
 
-### pyproject.toml
+### 13.1 Overview & Submodules
+The `random_gen/` package generates cryptographically secure, high-entropy tokens and secrets using the Python `secrets` module (backed by `os.urandom()`).
 
+* [random_gen/generator.py](file:///home/priya/Downloads/Security-Toolkit/random_gen/generator.py): Charset mappings, generator core, and formatting reports.
+
+### 13.2 Character Set Configurations
+
+| Charset Name | Character Pool | Purpose |
+|:---|:---|:---|
+| `alphanumeric` (default) | `a-z`, `A-Z`, `0-9` | Standard API tokens, session IDs, temporary passwords |
+| `hex` | `0-9`, `A-F` | Cryptographic nonces, secret seeds, hash stubs |
+| `url-safe` | `a-z`, `A-Z`, `0-9`, `-`, `_` | URL query parameters, OAuth state parameters, PKCE tokens |
+| `readable` | Excludes `0`, `O`, `1`, `l`, `I` | Human-transcribed activation codes and PINs |
+
+* **Length Constraints:** The generated token length is clamped to `[1, 1024]` characters.
+
+### 13.3 JSON Output Schema (`random -l 16 -c hex -j`)
+```json
+{
+  "length": 16,
+  "charset": "hex",
+  "result": "4A7F9D2E1B8C035E"
+}
+```
+
+---
+
+## 14. Module 11: SSL/TLS Certificate Inspector (`certificate_info/`)
+
+### 14.1 Overview & Submodules
+The `certificate_info/` module establishes an active TLS handshake with a remote host over port 443, extracts the peer X.509 certificate, parses subject/issuer distinguished names, Subject Alternative Names (SAN), and audits certificate validity windows.
+
+* [certificate_info/inspector.py](file:///home/priya/Downloads/Security-Toolkit/certificate_info/inspector.py): Socket initialization, TLS context wrapping, X.509 attribute parser.
+
+### 14.2 Technical Flow
+1. **Host & Port Normalization:** Strips any leading `https://`, `http://`, or path components. Defaults to TCP port 443.
+2. **TLS Connection:**
+   * Creates a TCP stream via `socket.create_connection((domain, port), timeout=5.0)`.
+   * Wraps the socket with `ssl.create_default_context().wrap_socket(sock, server_hostname=domain)`.
+3. **X.509 Extraction:**
+   * Retrieves certificate dictionary via `ssock.getpeercert()`.
+   * Unpacks nested tuple arrays for `subject` and `issuer` (e.g. `CN`, `O`, `OU`, `C`).
+   * Extracts Subject Alternative Names (`subjectAltName` DNS records).
+   * Extracts validity dates (`notBefore`, `notAfter`), serial number, and version.
+
+### 14.3 JSON Output Schema (`cert example.com -j`)
+```json
+{
+  "domain": "example.com",
+  "success": true,
+  "error": null,
+  "subject": {
+    "commonName": "example.com"
+  },
+  "issuer": {
+    "countryName": "US",
+    "organizationName": "DigiCert Inc",
+    "commonName": "DigiCert Global G2 TLS RSA SHA256 2020 CA1"
+  },
+  "not_before": "Jan 15 00:00:00 2026 GMT",
+  "not_after": "Jan 15 23:59:59 2027 GMT",
+  "san_list": [
+    "example.com",
+    "www.example.com"
+  ]
+}
+```
+
+---
+
+## 15. Module 12: Domain WHOIS Lookup (`whois_lookup/`)
+
+### 15.1 Overview & Submodules
+The `whois_lookup/` module queries public domain registration authorities to retrieve registrar metadata, creation dates, expiration dates, update timestamps, and authoritative nameservers.
+
+* [whois_lookup/lookup.py](file:///home/priya/Downloads/Security-Toolkit/whois_lookup/lookup.py): `python-whois` library integration, datetime normalizer, and nameserver array trimmer.
+
+### 15.2 Normalization Rules
+* **Date Normalization:** Dates returned as lists (common for multiple update records) are extracted to their primary scalar value and formatted as `%Y-%m-%d %H:%M:%S`.
+* **Nameserver Deduplication:** Nameserver entries are lowercased, stripped, deduplicated, and limited to the top 10 authoritative servers.
+
+### 15.3 JSON Output Schema (`whois example.com -j`)
+```json
+{
+  "domain": "example.com",
+  "success": true,
+  "error": null,
+  "registrar": "RESERVED-Internet Assigned Numbers Authority",
+  "creation_date": "1995-08-14 04:00:00",
+  "expiration_date": "2027-08-13 04:00:00",
+  "updated_date": "2026-08-14 07:01:00",
+  "name_servers": [
+    "a.iana-servers.net",
+    "b.iana-servers.net"
+  ]
+}
+```
+
+---
+
+## 16. Module 13: IP Geolocation & Network Intelligence (`ip_geolocation/`)
+
+### 16.1 Overview & Submodules
+The `ip_geolocation/` module queries IP network intelligence endpoints to determine geographic coordinates, country, region, city, ISP, Autonomous System / Organization, and local timezone.
+
+* [ip_geolocation/lookup.py](file:///home/priya/Downloads/Security-Toolkit/ip_geolocation/lookup.py): REST client for IP intelligence with special-casing for loopback and private networks.
+
+### 16.2 Loopback & Private IP Handling
+Before issuing external HTTP requests, IP addresses are audited for private/loopback status:
+* Matches `127.0.0.1`, `::1`, `localhost`.
+* Returns an immediate simulated result (`Country: Local`, `City: Loopback`, `ISP: Localhost`) without network round-trips.
+
+### 16.3 Remote Intelligence API
+* **Endpoint:** `http://ip-api.com/json/{ip}?fields=status,message,country,regionName,city,isp,org,lat,lon,timezone,query`
+* **Timeout:** 5.0 seconds.
+* **Rate Limits:** Up to 45 requests per minute from unauthenticated endpoints.
+
+### 16.4 JSON Output Schema (`ip 8.8.8.8 -j`)
+```json
+{
+  "ip": "8.8.8.8",
+  "success": true,
+  "error": null,
+  "country": "United States",
+  "region": "California",
+  "city": "Mountain View",
+  "isp": "Google LLC",
+  "org": "Google LLC",
+  "lat": 37.4056,
+  "lon": -122.0775,
+  "timezone": "America/Los_Angeles"
+}
+```
+
+---
+
+## 17. Module 14: QR Code Generator & Decoder with URL Safety (`qr_tool/`)
+
+### 17.1 Overview & Submodules
+The `qr_tool/` module provides two-way QR code processing: rendering high-contrast PNG images and decoding barcodes from image files with integrated URL security analysis.
+
+* [qr_tool/qr_handler.py](file:///home/priya/Downloads/Security-Toolkit/qr_tool/qr_handler.py): `qrcode` image generator and `pyzbar` barcode reader integration with URL analyzer hooks.
+
+### 17.2 QR Generation Workflow
+* Uses `qrcode.QRCode(version=1, box_size=10, border=2)` with `error_correction=ERROR_CORRECT_M`.
+* Dynamically creates missing parent directories before saving image buffers to disk.
+
+### 17.3 QR Decoding & Safety Pipeline
+1. Loads target image using `PIL.Image.open()`.
+2. Decodes barcode matrices using `pyzbar.pyzbar.decode(image)`.
+3. Unpacks UTF-8 payload strings from decoded byte segments.
+4. **URL Safety Inspection:** If `-v` / `--validate-url` is supplied and payload starts with `http://` or `https://`, automatically invokes `url_analyzer.analyze_url()` and attaches phishing / typosquatting risk indicators directly into the decode report.
+
+### 17.4 JSON Output Schema (`qr decode qr.png -j`)
+```json
+{
+  "success": true,
+  "data": [
+    "https://example.com"
+  ],
+  "error": null,
+  "url_safe": true
+}
+```
+
+---
+
+## 18. Module 15: Social & Developer Username Checker (`username_checker/`)
+
+### 18.1 Overview & Submodules
+The `username_checker/` module conducts OSINT username availability checks across developer and social platforms without requiring private API tokens.
+
+* [username_checker/checker.py](file:///home/priya/Downloads/Security-Toolkit/username_checker/checker.py): Input validator, concurrent HTTP request engine, and response code evaluator.
+
+### 18.2 Platform Inspection Strategies
+
+| Platform | Verification Endpoint | Availability Condition |
+|:---|:---|:---|
+| **GitHub** | `https://api.github.com/users/{username}` | HTTP Status `404` → Available |
+| **Reddit** | `https://www.reddit.com/user/{username}/about.json` | HTTP Status `404` → Available |
+| **GitLab** | `https://gitlab.com/api/v4/users?username={username}` | HTTP Status `200` + Empty JSON Array `[]` → Available |
+
+* **Input Sanitization:** Usernames are validated against `^[a-zA-Z0-9_-]+$` before network calls are dispatched.
+
+### 18.3 JSON Output Schema (`username myuser -j`)
+```json
+{
+  "username": "myuser",
+  "success": true,
+  "error": null,
+  "results": [
+    {
+      "platform": "GitHub",
+      "available": false,
+      "error": null
+    },
+    {
+      "platform": "Reddit",
+      "available": false,
+      "error": null
+    },
+    {
+      "platform": "GitLab",
+      "available": false,
+      "error": null
+    }
+  ]
+}
+```
+
+---
+
+## 19. Verification Suite & Automated Testing (`run_tests.py`)
+
+### 19.1 Test Runner Architecture
+The test suite in [run_tests.py](file:///home/priya/Downloads/Security-Toolkit/run_tests.py) acts as an end-to-end integration harness, invoking CLI subcommands in subprocesses via `sys.executable` and verifying outputs, exit codes, and file lifecycles.
+
+### 19.2 Complete 36-Test Catalog
+
+```
+============================================================
+Security Toolkit - Full Test Suite (36 Tests)
+============================================================
+ [1]  Password strength audit (human format)
+ [2]  Password generator (-g flag)
+ [3]  Password JSON output format (-j flag)
+ [4]  Email validator (valid address)
+ [5]  Email validator (invalid syntax JSON)
+ [6]  URL analyzer (clean HTTPS URL)
+ [7]  URL analyzer (typosquatting detection JSON)
+ [8]  File hashing default (SHA-256)
+ [9]  File hashing custom algorithm (MD5)
+[10]  2FA backup codes generator (-n 3)
+[11]  2FA live TOTP code calculation
+[12]  Base64 string encode
+[13]  Base64 string decode
+[14]  Base64 invalid input error handling JSON
+[15]  Secret detector file scan
+[16]  Secret detector JSON output
+[17]  Secret detector nonexistent file error handling
+[18]  JWT decoder standard claims
+[19]  JWT decoder invalid token JSON
+[20]  UUID generator standard batch (-n 2)
+[21]  UUID generator JSON output (-n 3 -j)
+[22]  Random string generator hex charset (-c hex)
+[23]  Random string generator url-safe JSON (-c url-safe -j)
+[24]  SSL/TLS certificate inspector
+[25]  SSL/TLS certificate inspector JSON
+[26]  Domain WHOIS lookup
+[27]  Domain WHOIS lookup JSON
+[28]  IP geolocation lookup
+[29]  IP loopback / localhost JSON
+[30]  Username availability checker
+[31]  Username availability checker JSON
+[32]  File integrity directory baseline creation
+[33]  File integrity directory verification against baseline
+[34]  QR code generation to file
+[35]  QR code image decode
+[36]  File hash nonexistent target (assert exit code 1)
+============================================================
+```
+
+### 19.3 Running Tests
+```bash
+# Using uv (isolated virtual environment)
+uv run python run_tests.py
+
+# Using direct python environment
+python run_tests.py
+```
+
+---
+
+## 20. Dependency & Environment Management (`uv`, `pip`)
+
+### 20.1 Dependency Specification (`pyproject.toml`)
 ```toml
 [project]
 name = "security-toolkit"
 version = "0.1.0"
+description = "Security Toolkit - CLI for password, email, URL, file integrity, 2FA, and more"
+readme = "README.md"
 requires-python = ">=3.9"
 dependencies = [
-  "requests>=2.28.0",
-  "idna>=3.0",
-  "pyotp>=2.8.0",
-  "python-whois>=0.9.0",
-  "qrcode[pil]>=7.0",
-  "pyzbar>=0.1.9",
+    "requests>=2.28.0",      # HTTP client for HIBP, redirects, IP geo, username checks
+    "idna>=3.0",              # Internationalized Domain Names & punycode decoding
+    "pyotp>=2.8.0",           # RFC 6238 TOTP computation
+    "python-whois>=0.9.0",    # WHOIS registry queries
+    "qrcode[pil]>=7.0",       # QR code image rendering with Pillow
+    "pyzbar>=0.1.9",          # Barcode & QR matrix decoding
 ]
 ```
 
-### requirements.txt
+### 20.2 Isolated Setup Workflows
 
-Same packages, one per line.
+#### Using `uv` (Fastest, Completely Isolated)
+```bash
+# 1. Synchronize and create local isolated .venv
+uv sync
 
-### .python-version
+# 2. Execute any toolkit command
+uv run python main.py <module> [options]
 
-`3.9` — used by uv.
+# 3. Run the automated test suite
+uv run python run_tests.py
+```
 
-### .gitignore
+#### Using Standard `pip` and `venv`
+```bash
+# 1. Create a virtual environment
+python3 -m venv .venv
+source .venv/bin/activate
 
-- `__pycache__/`, `*.pyc`, etc.
-- `venv/`, `.venv/`, `env/`
-- `manifest.json`
-- `.idea/`, `.vscode/`
+# 2. Install dependencies
+pip install -r requirements.txt
+
+# 3. Execute toolkit commands
+python main.py <module> [options]
+```
 
 ---
 
-*Security Toolkit — Technical Documentation. For user-facing usage, see [README.md](README.md).*
+## 21. Developer Guide: Adding New Security Tools
+
+The Security Toolkit is designed to be easily extensible. Follow this step-by-step checklist to add a new security tool (e.g. `port_scanner`):
+
+### Step 1: Create the Module Package
+Create a new directory `port_scanner/` with `__init__.py` and your core logic file `scanner.py`:
+```python
+# port_scanner/scanner.py
+from dataclasses import dataclass
+from typing import List
+
+@dataclass
+class ScanResult:
+    target: str
+    open_ports: List[int]
+
+def scan_target(target: str) -> ScanResult:
+    # Tool logic here
+    return ScanResult(target=target, open_ports=[80, 443])
+
+def format_scan_report(result: ScanResult) -> str:
+    return f"Scan for {result.target}: Open ports {result.open_ports}"
+```
+
+### Step 2: Expose Public API in `__init__.py`
+```python
+# port_scanner/__init__.py
+from .scanner import scan_target, format_scan_report
+
+__all__ = ["scan_target", "format_scan_report"]
+```
+
+### Step 3: Register Command Handler in `main.py`
+Add the command function:
+```python
+def cmd_port_scan(args):
+    """Port scanner tool."""
+    from port_scanner import scan_target, format_scan_report
+    target = args.target or input("Enter target host: ").strip()
+    result = scan_target(target)
+    if args.json:
+        import json
+        print(json.dumps({"target": result.target, "open_ports": result.open_ports}, indent=2))
+        return
+    print(format_scan_report(result))
+```
+
+### Step 4: Add Subparser Definition in `main.py:main()`
+```python
+p_scan = subparsers.add_parser("portscan", help="TCP port scanner")
+p_scan.add_argument("target", nargs="?", help="Target host or IP")
+p_scan.add_argument("-j", "--json", action="store_true", help="JSON output")
+p_scan.set_defaults(func=cmd_port_scan)
+```
+
+### Step 5: Add Regression Tests in `run_tests.py`
+Add test tuples to the `TESTS` array in [run_tests.py](file:///home/priya/Downloads/Security-Toolkit/run_tests.py):
+```python
+(["portscan", "127.0.0.1"], "Port scanner"),
+(["portscan", "127.0.0.1", "-j"], "Port scanner JSON"),
+```
+
+---
+*Security Toolkit — Technical Documentation & Architecture Reference.*

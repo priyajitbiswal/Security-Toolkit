@@ -1,0 +1,468 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Security Toolkit // Cyber Terminal OS</title>
+  <meta name="description" content="High-performance dark cyber terminal frontend to test and audit all Security Toolkit tools.">
+  
+  <!-- Modern Monospace & UI Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Fira+Code:wght@300;400;500;600;700&family=Outfit:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet">
+  
+  <link rel="stylesheet" href="index.css">
+</head>
+<body class="crt-scanlines">
+  <!-- CRT Glass Reflection & Scanlines Overlay -->
+  <div class="crt-overlay" id="crtOverlay"></div>
+  <div class="vignette-overlay"></div>
+
+  <!-- Top System Bar -->
+  <header class="system-header">
+    <div class="header-left">
+      <div class="status-indicator online">
+        <span class="status-dot"></span>
+        <span class="status-text">SYSTEM ONLINE</span>
+      </div>
+      <div class="header-branding">
+        <span class="brand-prefix">// SEC_TOOLKIT</span>
+        <span class="brand-version">v1.0.0</span>
+      </div>
+    </div>
+
+    <!-- Navigation Tabs -->
+    <nav class="nav-tabs" id="navTabs" role="tablist">
+      <button class="nav-tab active" data-tab="terminal" id="tab-terminal" role="tab" aria-selected="true">
+        <span class="tab-icon">&gt;_</span>
+        <span class="tab-title">Terminal Shell</span>
+      </button>
+      <button class="nav-tab" data-tab="workbenches" id="tab-workbenches" role="tab" aria-selected="false">
+        <span class="tab-icon">⚡</span>
+        <span class="tab-title">Visual Workbenches</span>
+      </button>
+      <button class="nav-tab" data-tab="tests" id="tab-tests" role="tab" aria-selected="false">
+        <span class="tab-icon">🧪</span>
+        <span class="tab-title">Test Suite</span>
+      </button>
+      <button class="nav-tab" data-tab="docs" id="tab-docs" role="tab" aria-selected="false">
+        <span class="tab-icon">📖</span>
+        <span class="tab-title">Documentation</span>
+      </button>
+    </nav>
+
+    <div class="header-right">
+      <button class="toggle-btn" id="toggleScanlines" title="Toggle CRT Scanline Effect">
+        <span class="icon">📺</span> <span class="label">CRT FX</span>
+      </button>
+      <div class="clock" id="systemClock">00:00:00 UTC</div>
+    </div>
+  </header>
+
+  <!-- Main Viewport Container -->
+  <main class="main-container">
+    
+    <!-- =============================================================== -->
+    <!-- TAB 1: TERMINAL SHELL                                          -->
+    <!-- =============================================================== -->
+    <section class="view-panel active" id="view-terminal" role="tabpanel">
+      <div class="terminal-window">
+        <!-- Terminal Title Bar -->
+        <div class="terminal-titlebar">
+          <div class="window-controls">
+            <span class="control-btn close"></span>
+            <span class="control-btn minimize"></span>
+            <span class="control-btn maximize"></span>
+          </div>
+          <div class="window-title">bash - root@sec-toolkit: ~ (isolated session)</div>
+          <div class="window-actions">
+            <button class="action-btn" id="clearTerminalBtn" title="Clear Terminal (Ctrl+L)">Clear</button>
+            <button class="action-btn" id="copyTerminalBtn" title="Copy Output Log">Copy Log</button>
+          </div>
+        </div>
+
+        <!-- Terminal Output History -->
+        <div class="terminal-body" id="terminalBody">
+          <div class="terminal-banner">
+<pre class="ascii-banner">
+ ██████╗███████╗ ██████╗    ████████╗ ██████╗  ██████╗ ██╗     ██╗  ██╗██╗████████╗
+██╔════╝██╔════╝██╔════╝    ╚══██╔══╝██╔═══██╗██╔═══██╗██║     ██║ ██╔╝██║╚══██╔══╝
+╚█████╗ █████╗  ██║            ██║   ██║   ██║██║   ██║██║     █████╔╝ ██║   ██║   
+ ╚═══██╗██╔══╝  ██║            ██║   ██║   ██║██║   ██║██║     ██╔═██╗ ██║   ██║   
+██████╔╝███████╗╚██████╗       ██║   ╚██████╔╝╚██████╔╝███████╗██║  ██╗██║   ██║   
+╚═════╝ ╚══════╝ ╚═════╝       ╚═╝    ╚═════╝  ╚═════╝ ╚══════╝╚═╝  ╚═╝╚═╝   ╚═╝   
+</pre>
+            <div class="banner-subtext">
+              <span>Security Toolkit CLI v1.0.0 — Unified Threat Analysis & Cryptographic Suite</span>
+              <span>Type <span class="highlight-cmd">help</span> for a list of available commands or click the chips below.</span>
+            </div>
+          </div>
+
+          <!-- Quick Suggestion Chips -->
+          <div class="quick-chips" id="quickChips">
+            <span class="chip-label">Quick Commands:</span>
+            <button class="chip" data-cmd="password 'P@ssw0rd2026!' -j">password audit</button>
+            <button class="chip" data-cmd="password -g">password generate</button>
+            <button class="chip" data-cmd="url http://goog1e.com/login -j">url typosquat</button>
+            <button class="chip" data-cmd="file hash main.py -j">file hash</button>
+            <button class="chip" data-cmd="2fa generate-codes -n 5">2fa backup codes</button>
+            <button class="chip" data-cmd="jwt decode eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxMjM0NTY3ODkwIiwibmFtZSI6IkFsaWNlIiwiZXhwIjoxNzcxODI5NDAwfQ.dozjgNryP4J3jVmNHl0w5N_XgL0n3I9PlFUP0THsR8U -j">jwt decode</button>
+            <button class="chip" data-cmd="ip 8.8.8.8 -j">ip geolocation</button>
+            <button class="chip" data-cmd="cert example.com -j">cert inspect</button>
+            <button class="chip" data-cmd="whois example.com -j">whois query</button>
+            <button class="chip" data-cmd="help">help</button>
+          </div>
+
+          <!-- Dynamic Command Outputs inserted here -->
+          <div id="commandOutputs"></div>
+        </div>
+
+        <!-- Terminal Input Prompt -->
+        <div class="terminal-input-bar">
+          <span class="prompt-prefix">
+            <span class="user-host">root@sec-toolkit</span>:<span class="path">~</span><span class="symbol">#</span>
+          </span>
+          <div class="input-wrapper">
+            <input type="text" id="terminalInput" class="terminal-input" placeholder="Enter command (e.g. password 'P@ss' -j or help)..." autocomplete="off" spellcheck="false" autofocus>
+            <div class="autocomplete-hint" id="autocompleteHint"></div>
+          </div>
+          <button class="execute-btn" id="executeBtn" title="Execute Command (Enter)">RUN ⏎</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- =============================================================== -->
+    <!-- TAB 2: VISUAL WORKBENCHES                                      -->
+    <!-- =============================================================== -->
+    <section class="view-panel" id="view-workbenches" role="tabpanel">
+      <div class="workbench-layout">
+        <!-- Sidebar Tool Selector -->
+        <aside class="workbench-sidebar">
+          <div class="sidebar-header">
+            <span class="sidebar-title">SECURITY TOOLS (15)</span>
+            <div class="filter-wrapper">
+              <input type="text" id="toolSearchInput" placeholder="Filter tools..." class="tool-search">
+            </div>
+          </div>
+          
+          <div class="category-group">
+            <div class="category-header">CREDENTIALS &amp; AUTH</div>
+            <ul class="tool-list" id="category-auth">
+              <li class="tool-item active" data-tool="password">
+                <span class="tool-icon">🔑</span>
+                <span class="tool-name">Password Auditor</span>
+              </li>
+              <li class="tool-item" data-tool="2fa">
+                <span class="tool-icon">🛡️</span>
+                <span class="tool-name">2FA &amp; TOTP</span>
+              </li>
+              <li class="tool-item" data-tool="secret">
+                <span class="tool-icon">🔍</span>
+                <span class="tool-name">Secret Detector</span>
+              </li>
+              <li class="tool-item" data-tool="jwt">
+                <span class="tool-icon">🎫</span>
+                <span class="tool-name">JWT Inspector</span>
+              </li>
+              <li class="tool-item" data-tool="username">
+                <span class="tool-icon">👤</span>
+                <span class="tool-name">Username Recon</span>
+              </li>
+            </ul>
+          </div>
+
+          <div class="category-group">
+            <div class="category-header">NETWORK &amp; OSINT</div>
+            <ul class="tool-list" id="category-network">
+              <li class="tool-item" data-tool="url">
+                <span class="tool-icon">🌐</span>
+                <span class="tool-name">URL Analyzer</span>
+              </li>
+              <li class="tool-item" data-tool="email">
+                <span class="tool-icon">✉️</span>
+                <span class="tool-name">Email Validator</span>
+              </li>
+              <li class="tool-item" data-tool="cert">
+                <span class="tool-icon">🔒</span>
+                <span class="tool-name">SSL/TLS Cert Info</span>
+              </li>
+              <li class="tool-item" data-tool="whois">
+                <span class="tool-icon">📋</span>
+                <span class="tool-name">Domain WHOIS</span>
+              </li>
+              <li class="tool-item" data-tool="ip">
+                <span class="tool-icon">📍</span>
+                <span class="tool-name">IP Geolocation</span>
+              </li>
+            </ul>
+          </div>
+
+          <div class="category-group">
+            <div class="category-header">DATA &amp; CRYPTO</div>
+            <ul class="tool-list" id="category-crypto">
+              <li class="tool-item" data-tool="file">
+                <span class="tool-icon">📁</span>
+                <span class="tool-name">File Integrity</span>
+              </li>
+              <li class="tool-item" data-tool="base64">
+                <span class="tool-icon">🔤</span>
+                <span class="tool-name">Base64 Encoder</span>
+              </li>
+              <li class="tool-item" data-tool="uuid">
+                <span class="tool-icon">🔢</span>
+                <span class="tool-name">UUID Generator</span>
+              </li>
+              <li class="tool-item" data-tool="random">
+                <span class="tool-icon">🎲</span>
+                <span class="tool-name">Random Generator</span>
+              </li>
+              <li class="tool-item" data-tool="qr">
+                <span class="tool-icon">📱</span>
+                <span class="tool-name">QR Code Tool</span>
+              </li>
+            </ul>
+          </div>
+        </aside>
+
+        <!-- Active Tool Workbench Panel -->
+        <div class="workbench-main">
+          <div class="workbench-card" id="workbenchCard">
+            <!-- Header with Title, Category, and Preset Buttons -->
+            <div class="wb-header">
+              <div class="wb-title-area">
+                <span class="wb-badge" id="wbBadge">CREDENTIALS &amp; AUTH</span>
+                <h2 class="wb-title" id="wbTitle">Password Strength Auditor</h2>
+                <p class="wb-description" id="wbDescription">Calculates entropy, crack times, checks HIBP breach status, and generates passwords.</p>
+              </div>
+              <div class="wb-presets">
+                <span class="preset-label">Presets:</span>
+                <div class="preset-buttons" id="wbPresetButtons"></div>
+              </div>
+            </div>
+
+            <!-- Dynamic Form Fields Area -->
+            <form class="wb-form" id="wbForm">
+              <div class="form-fields" id="wbFormFields"></div>
+              
+              <div class="form-actions">
+                <button type="submit" class="btn-primary" id="wbSubmitBtn">
+                  <span class="btn-icon">⚡</span> Execute Tool
+                </button>
+                <button type="button" class="btn-secondary" id="wbClearBtn">
+                  Reset Form
+                </button>
+              </div>
+            </form>
+
+            <!-- Execution Result Panel -->
+            <div class="wb-result-panel" id="wbResultPanel">
+              <div class="result-header">
+                <div class="result-title">
+                  <span class="result-status-dot success" id="wbStatusDot"></span>
+                  <span class="result-status-text" id="wbStatusText">Execution Result</span>
+                  <span class="result-exec-time" id="wbExecTime"></span>
+                </div>
+                <div class="result-actions">
+                  <button class="result-tab active" data-view="formatted" id="btnViewFormatted">Formatted</button>
+                  <button class="result-tab" data-view="json" id="btnViewJson">Raw JSON</button>
+                  <button class="result-action-btn" id="wbCopyResultBtn">Copy Result</button>
+                </div>
+              </div>
+              
+              <div class="result-content">
+                <div class="formatted-view" id="wbFormattedView">
+                  <pre class="stdout-block" id="wbStdoutBlock">Select a preset or enter parameters above and click "Execute Tool".</pre>
+                </div>
+                <div class="json-view hidden" id="wbJsonView">
+                  <pre class="json-block" id="wbJsonBlock"></pre>
+                </div>
+                <div class="image-view hidden" id="wbImageView">
+                  <img id="wbQrPreview" class="qr-preview-img" alt="Generated QR Code">
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- =============================================================== -->
+    <!-- TAB 3: TEST SUITE RUNNER                                       -->
+    <!-- =============================================================== -->
+    <section class="view-panel" id="view-tests" role="tabpanel">
+      <div class="tests-card">
+        <div class="tests-header">
+          <div>
+            <span class="wb-badge">AUTOMATED VERIFICATION</span>
+            <h2 class="tests-title">Security Toolkit Test Suite (36 Tests)</h2>
+            <p class="tests-desc">Executes end-to-end integration tests across all 15 modules in isolated subprocesses.</p>
+          </div>
+          <button class="btn-primary" id="runTestSuiteBtn">
+            <span class="btn-icon">🚀</span> Run All 36 Tests
+          </button>
+        </div>
+
+        <!-- Metric Cards -->
+        <div class="metrics-grid">
+          <div class="metric-card">
+            <span class="metric-value" id="metricTotal">36</span>
+            <span class="metric-label">Total Tests</span>
+          </div>
+          <div class="metric-card passed">
+            <span class="metric-value" id="metricPassed">36</span>
+            <span class="metric-label">Passed</span>
+          </div>
+          <div class="metric-card failed">
+            <span class="metric-value" id="metricFailed">0</span>
+            <span class="metric-label">Failed</span>
+          </div>
+          <div class="metric-card status">
+            <span class="metric-value" id="metricStatus">READY</span>
+            <span class="metric-label">Suite Status</span>
+          </div>
+        </div>
+
+        <!-- Progress Bar -->
+        <div class="progress-container">
+          <div class="progress-bar" id="testProgressBar" style="width: 100%;"></div>
+        </div>
+
+        <!-- Test Log Console -->
+        <div class="test-log-window">
+          <div class="test-log-header">
+            <span>Terminal Output Stream</span>
+            <button class="action-btn" id="copyTestLogBtn">Copy Test Log</button>
+          </div>
+          <pre class="test-log-content" id="testLogContent">Click "Run All 36 Tests" to execute the full integration verification suite.</pre>
+        </div>
+      </div>
+    </section>
+
+    <!-- =============================================================== -->
+    <!-- TAB 4: DOCUMENTATION & CHEATSHEET                              -->
+    <!-- =============================================================== -->
+    <section class="view-panel" id="view-docs" role="tabpanel">
+      <div class="docs-card">
+        <div class="docs-header">
+          <span class="wb-badge">SYSTEM REFERENCE</span>
+          <h2 class="docs-title">Security Toolkit Reference &amp; Cheat Sheet</h2>
+          <p class="docs-desc">Complete CLI command reference, JSON flags, and architectural notes.</p>
+        </div>
+
+        <div class="docs-grid">
+          <!-- Item: Password -->
+          <div class="doc-item">
+            <div class="doc-title">🔑 password [password] [-g] [-j]</div>
+            <p>Calculates entropy, crack times across 4 hardware tiers, tests against 25 common passwords, checks HIBP breach range API via k-anonymity, or generates 16-char passwords / 4-word passphrases.</p>
+            <code>python main.py password "MyPass123" -j</code>
+          </div>
+
+          <!-- Item: Email -->
+          <div class="doc-item">
+            <div class="doc-title">✉️ email [email] [-j]</div>
+            <p>Validates RFC 5321/5322 syntax, verifies local/domain lengths, flags 24+ disposable domains, detects 12 role addresses, and corrects typos (e.g. gmial.com → gmail.com).</p>
+            <code>python main.py email user@example.com -j</code>
+          </div>
+
+          <!-- Item: URL -->
+          <div class="doc-item">
+            <div class="doc-title">🌐 url [url] [-f] [-j]</div>
+            <p>Scans URLs for homoglyph / punycode spoofing, suspicious TLDs, phishing keywords in paths, brand typosquatting regexes, and traces HTTP redirects with <code>-f</code>.</p>
+            <code>python main.py url http://goog1e.com -j</code>
+          </div>
+
+          <!-- Item: File -->
+          <div class="doc-item">
+            <div class="doc-title">📁 file &lt;hash|create-baseline|verify&gt; &lt;path&gt; [-a alg] [-j]</div>
+            <p>Computes chunked 64KB hashes (MD5, SHA1, SHA256, SHA512) or generates and verifies directory baseline snapshots in <code>manifest.json</code>.</p>
+            <code>python main.py file verify ./myproject -j</code>
+          </div>
+
+          <!-- Item: 2FA -->
+          <div class="doc-item">
+            <div class="doc-title">🛡️ 2fa &lt;generate-codes|totp&gt; [secret] [-n count]</div>
+            <p>Generates disambiguated 8-char backup codes (<code>XXXX-XXXX</code>) or computes live 6-digit TOTP codes with pure Python HMAC-SHA1 dynamic truncation fallback.</p>
+            <code>python main.py 2fa totp JBSWY3DPEHPK3PXP</code>
+          </div>
+
+          <!-- Item: Base64 -->
+          <div class="doc-item">
+            <div class="doc-title">🔤 base64 &lt;encode|decode&gt; [text] [-j]</div>
+            <p>Converts UTF-8 strings to Base64 and vice versa with automatic whitespace normalization and invalid character exception handling.</p>
+            <code>python main.py base64 encode "hello" -j</code>
+          </div>
+
+          <!-- Item: Secret -->
+          <div class="doc-item">
+            <div class="doc-title">🔍 secret scan [file] [-t text] [-j]</div>
+            <p>Detects high-privilege credentials (AWS, GitHub, Slack, Stripe, JWT, Private Keys) in text, code, or files with automatic snippet redaction.</p>
+            <code>python main.py secret scan config.json -j</code>
+          </div>
+
+          <!-- Item: JWT -->
+          <div class="doc-item">
+            <div class="doc-title">🎫 jwt decode [token] [-j]</div>
+            <p>Offline inspection of RFC 7519 JSON Web Tokens, decoding Base64URL header and payload claims, and evaluating UNIX epoch expiration timestamps.</p>
+            <code>python main.py jwt decode "eyJ..." -j</code>
+          </div>
+
+          <!-- Item: UUID -->
+          <div class="doc-item">
+            <div class="doc-title">🔢 uuid [-n count] [-j]</div>
+            <p>Generates batches of cryptographically random RFC 4122 Version 4 UUIDs (clamped to 1–100).</p>
+            <code>python main.py uuid -n 5 -j</code>
+          </div>
+
+          <!-- Item: Random -->
+          <div class="doc-item">
+            <div class="doc-title">🎲 random [-l length] [-c charset] [-j]</div>
+            <p>Generates secrets-based tokens across <code>alphanumeric</code>, <code>hex</code>, <code>url-safe</code>, and <code>readable</code> charsets (length clamped 1–1024).</p>
+            <code>python main.py random -l 32 -c hex -j</code>
+          </div>
+
+          <!-- Item: Cert -->
+          <div class="doc-item">
+            <div class="doc-title">🔒 cert [domain] [-j]</div>
+            <p>Performs TLS handshake on port 443 to retrieve subject/issuer distinguished names, Subject Alternative Names (SANs), and validity dates.</p>
+            <code>python main.py cert example.com -j</code>
+          </div>
+
+          <!-- Item: WHOIS -->
+          <div class="doc-item">
+            <div class="doc-title">📋 whois [domain] [-j]</div>
+            <p>Queries domain WHOIS registry for registrar, creation, update, expiration, and DNS nameservers.</p>
+            <code>python main.py whois example.com -j</code>
+          </div>
+
+          <!-- Item: IP -->
+          <div class="doc-item">
+            <div class="doc-title">📍 ip [ip] [-j]</div>
+            <p>Resolves geographic coordinates, ISP, Autonomous System / Org, and timezone with loopback interception.</p>
+            <code>python main.py ip 8.8.8.8 -j</code>
+          </div>
+
+          <!-- Item: QR -->
+          <div class="doc-item">
+            <div class="doc-title">📱 qr &lt;generate|decode&gt; [path_or_data] [-o out] [-v] [-j]</div>
+            <p>Renders high-contrast QR codes to PNG and decodes barcode matrices with optional URL safety scanning (<code>-v</code>).</p>
+            <code>python main.py qr generate "https://example.com" -o qr.png</code>
+          </div>
+
+          <!-- Item: Username -->
+          <div class="doc-item">
+            <div class="doc-title">👤 username [username] [-j]</div>
+            <p>Checks OSINT account availability across GitHub, Reddit, and GitLab REST APIs without requiring API keys.</p>
+            <code>python main.py username myuser -j</code>
+          </div>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- Notification Toast -->
+  <div class="toast" id="toast"></div>
+
+  <script src="app.js"></script>
+</body>
+</html>

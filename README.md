@@ -1,242 +1,230 @@
-# Security Toolkit
+# 🛡️ Security Toolkit
 
-A unified command-line tool for common security tasks: password strength, email validation, URL analysis, file integrity, 2FA, Base64, secret detection, JWT decoding, UUID/random generation, certificate info, WHOIS, IP geolocation, QR codes, and username availability.
+
+A modular, high-performance security auditing and utility toolkit built in Python 3.9+. It includes **15 CLI modules (30+ specialized security tools)** and a **Dark-Themed Cyber Terminal Web Frontend** to test, audit, and inspect security parameters in real time.
 
 ---
 
-## Quick Start
+## 🌐 Cyber Terminal Web Frontend
+
+The project includes an isolated, dark-themed **Cyber Terminal Web UI** with zero external backend dependencies.
 
 ```bash
+# Launch the frontend server
+uv run python frontend/server.py --port 8080
+```
+Open **[http://127.0.0.1:8080](http://127.0.0.1:8080)** in your browser to access the 4 interactive views:
+
+### 1. Interactive Terminal Shell (`>_`)
+Full command-line emulator with history (`Up`/`Down`), Tab autocomplete, quick chips, and colorized output.
+![Terminal Shell](frontend/assets/1.png)
+
+### 2. Visual Tool Workbenches (`⚡`)
+Interactive GUI cards, sample presets, and parameter forms for all 15 modules.
+![Visual Workbenches](frontend/assets/2.png)
+
+### 3. Automated Test Suite Runner (`🧪`)
+One-click runner for the 36-test integration suite with live progress bars and status badges.
+![Test Suite](frontend/assets/3.png)
+
+### 4. Built-in Documentation & Cheatsheet (`📖`)
+Integrated CLI cheatsheet and schema guide.
+![Documentation](frontend/assets/4.png)
+
+---
+
+## ⚡ Quick Start
+
+### 1. Install & Sync with `uv` (Recommended)
+```bash
+# Clone the repository
+git clone https://github.com/priyajitbiswal/Security-Toolkit.git
+cd Security-Toolkit
+
+# Synchronize isolated dependencies
 uv sync
-uv run python main.py password "your_password"
-uv run python main.py email user@example.com
-uv run python main.py url https://example.com
 ```
 
----
+*(Alternatively with standard pip: `pip install -r requirements.txt`)*
 
-## All Tools
-
-| Command | What It Does |
-|---------|--------------|
-| `password [pwd]` | Score strength, check breaches (HIBP), estimate crack time |
-| `password -g` | Generate strong password and passphrase |
-| `email [addr]` | Validate format, disposable domains, typos |
-| `url [url]` | Phishing check, typosquatting, HTTPS |
-| `file hash <path>` | Compute file hash (MD5, SHA-256, etc.) |
-| `file create-baseline <dir>` | Create integrity manifest |
-| `file verify <dir>` | Verify files against manifest |
-| `2fa generate-codes` | Generate backup codes |
-| `2fa totp [secret]` | Get current TOTP code |
-| `base64 encode/decode [text]` | Encode or decode Base64 |
-| `secret scan [file]` | Detect API keys and secrets |
-| `jwt decode [token]` | Decode JWT (header, payload, expiry) |
-| `uuid [-n N]` | Generate UUIDs |
-| `random [-l N] [-c charset]` | Generate random strings |
-| `cert [domain]` | SSL/TLS certificate info |
-| `whois [domain]` | Domain registration info |
-| `ip [address]` | IP geolocation |
-| `qr generate [text] -o file` | Create QR code |
-| `qr decode [image]` | Decode QR, optionally validate URL |
-| `username [name]` | Check availability (GitHub, Reddit, GitLab) |
-
-Add `-j` or `--json` for machine-readable output where supported.
-
----
-
-## Requirements
-
-- **Python 3.9+**
-- **uv** (recommended) or **pip**
-
-### Install with uv
-
+### 2. Run CLI Commands
 ```bash
-uv sync
-uv run python main.py password "test"
+# Audit password strength and HIBP breach status
+uv run python main.py password "P@ssw0rd2026!" -j
+
+# Scan a URL for typosquatting and phishing keywords
+uv run python main.py url "http://goog1e.com/login" -j
+
+# Compute live RFC 6238 TOTP code
+uv run python main.py 2fa totp "JBSWY3DPEHPK3PXP"
 ```
 
-### Install with pip
+---
 
-```bash
-pip install -r requirements.txt
-python main.py password "test"
-```
+## 🛠️ Complete Tools Reference
+
+The toolkit groups **30+ security features** into **15 CLI modules**:
+
+| Module | Subcommands / Actions | Description | Example Command |
+|:---|:---|:---|:---|
+| **`password`** | `[password]`, `-g`, `-j` | Shannon entropy scoring (0–100), brute-force crack time across 4 hardware tiers, HIBP $k$-anonymity breach check, Levenshtein distance dictionary matching, password & passphrase generation. | `python main.py password "MyPass123" -j` |
+| **`email`** | `[email]`, `-j` | RFC 5321/5322 validation, 24+ disposable email domain detector, 12 role-based address classifier (admin, support, etc.), and domain typo fixer. | `python main.py email user@gmial.com -j` |
+| **`url`** | `[url]`, `-f`, `-j` | Phishing keyword scanner, brand typosquatting regexes, IDN Punycode decoding, suspicious TLD checker, subdomain spoofing detector, and HTTP redirect tracer (`-f`). | `python main.py url http://goog1e.com -j` |
+| **`file`** | `hash`, `create-baseline`, `verify`, `-a`, `-j` | 64 KB chunked hashing (MD5, SHA-1, SHA-256, SHA-512) and directory baseline snapshot creation & diff verification (`manifest.json`). | `python main.py file verify ./myproject -j` |
+| **`2fa`** | `generate-codes`, `totp`, `-n` | Disambiguated 8-character backup codes (`XXXX-XXXX`) and RFC 6238 TOTP computation with pure Python HMAC-SHA1 fallback. | `python main.py 2fa totp JBSWY3DPEHPK3PXP` |
+| **`base64`** | `encode`, `decode`, `[text]`, `-j` | UTF-8 string encoding and decoding with automatic padding normalization and invalid character error trapping. | `python main.py base64 decode "aGVsbG8=" -j` |
+| **`secret`** | `scan`, `[file]`, `-t`, `-j` | Credential leak detection for AWS, GitHub, Slack, Stripe, JWTs, Private Keys, and config secrets with snippet redaction. | `python main.py secret scan config.json -j` |
+| **`jwt`** | `decode`, `[token]`, `-j` | Offline Base64URL header/payload claims inspection and UNIX epoch expiration timestamp evaluation (`exp`). | `python main.py jwt decode "eyJ..." -j` |
+| **`uuid`** | `-n`, `-j` | Cryptographically random RFC 4122 Version 4 UUID batch generation (bounded 1–100). | `python main.py uuid -n 5 -j` |
+| **`random`** | `-l`, `-c`, `-j` | Cryptographically secure random tokens across `alphanumeric`, `hex`, `url-safe`, and `readable` charsets (length 1–1024). | `python main.py random -l 32 -c hex -j` |
+| **`cert`** | `[domain]`, `-j` | Port 443 TLS socket handshake, X.509 subject/issuer distinguished name parser, SAN extractor, and validity date window auditor. | `python main.py cert example.com -j` |
+| **`whois`** | `[domain]`, `-j` | Domain WHOIS registry query for registrar, creation, update, expiration dates, and authoritative nameservers. | `python main.py whois example.com -j` |
+| **`ip`** | `[ip]`, `-j` | IP geolocation, ASN, Organization, coordinates, and local timezone lookup with localhost/loopback interception. | `python main.py ip 8.8.8.8 -j` |
+| **`qr`** | `generate`, `decode`, `-o`, `-v`, `-j` | High-contrast QR code image PNG generation and barcode matrix decoding with integrated URL safety audit (`-v`). | `python main.py qr generate "https://example.com" -o qr.png` |
+| **`username`** | `[username]`, `-j` | Multi-platform OSINT username availability check across GitHub, Reddit, and GitLab REST endpoints. | `python main.py username myuser -j` |
+
+*Pass `-j` or `--json` to any command for clean, machine-readable JSON output.*
 
 ---
 
-## Architecture
+## 🧪 Automated Testing & Verification
 
-- **Modular:** Each tool is a separate Python package under the project root.
-- **Lazy imports:** Modules are imported only when their command is invoked (reduces startup time).
-- **Unified CLI:** Single entry point (`main.py`) with argparse subparsers.
-- **Graceful degradation:** Optional dependencies (requests, pyotp, etc.) are tried at runtime; tools work without them with reduced functionality.
-
-### Error Handling
-
-- **Success:** Exit code 0.
-- **Error:** `sys.exit(1)` for file not found, manifest not found, QR generate failure, secret scan file error.
-- **User input missing:** Prompts for input; if still empty, returns without exit (interactive flow).
-
----
-
-## Tool Details
-
-### Password
-
-- **Scoring (0–100):** Length, character variety, entropy, minus weak patterns and common words
-- **Levels:** Very Strong (80+), Strong (60+), Moderate (40+), Weak (20+), Very Weak (&lt;20)
-- **HIBP:** With `requests`, checks 600M+ leaked passwords via k-anonymity (only hash prefix sent)
-
-### Email
-
-- **Checks:** Format (RFC 5322-ish), disposable domains, role addresses (admin@, info@), common typos (gmail.con → gmail.com)
-
-### URL
-
-- **Checks:** Typosquatting (goog1e.com), suspicious TLDs (.tk, .xyz), HTTP vs HTTPS, phishing keywords in path, subdomain tricks. `-f` follows redirects.
-
-### File
-
-- **Algorithms:** `-a md5|sha1|sha256|sha512` (default: sha256)
-- **Workflow:** `create-baseline` → saves `manifest.json` → `verify` compares current hashes
-
-### 2FA
-
-- **Backup codes:** Format `XXXX-XXXX`, avoids 0/O/1/l/I
-- **TOTP:** 6-digit code, changes every 30 seconds (pyotp or built-in fallback)
-
-### Secret
-
-- **Detects:** AWS keys, GitHub tokens, Stripe keys, Bearer tokens, JWTs, private keys, passwords in configs. Uses regex; may have false positives.
-
-### JWT
-
-- **Note:** Decodes only; does **not** verify the signature. Use for inspection, not validation of untrusted tokens.
-
-### Random
-
-- **Charsets:** `alphanumeric` (default), `hex`, `url-safe`, `readable` (avoids 0/O/1/l/I)
-
----
-
-## Testing
+The project includes an end-to-end integration test harness covering all 15 modules, JSON output schemas, and error boundaries:
 
 ```bash
 uv run python run_tests.py
 ```
 
-36 tests across all tools.
+```
+============================================================
+Security Toolkit - Full Test Suite
+============================================================
+  OK   Password strength
+  OK   Password generate
+  OK   Password JSON
+  OK   Email validator
+  OK   Email invalid JSON
+  OK   URL analyzer
+  OK   URL typosquatting JSON
+  OK   File hash
+  OK   File hash MD5
+  OK   2FA backup codes
+  OK   2FA TOTP
+  OK   Base64 encode
+  OK   Base64 decode
+  OK   Base64 invalid JSON
+  OK   Secret detector
+  OK   Secret JSON
+  OK   Secret nonexistent file
+  OK   JWT decoder
+  OK   JWT invalid JSON
+  OK   UUID generator
+  OK   UUID JSON
+  OK   Random hex
+  OK   Random url-safe JSON
+  OK   Certificate info
+  OK   Certificate JSON
+  OK   WHOIS lookup
+  OK   WHOIS JSON
+  OK   IP geolocation
+  OK   IP localhost JSON
+  OK   Username checker
+  OK   Username JSON
+  OK   File create-baseline
+  OK   File verify
+  OK   QR generate
+  OK   QR decode
+  OK   File hash nonexistent (exits 1 on error)
+============================================================
+Results: 36 passed, 0 failed
+============================================================
+```
 
 ---
 
-## Using as a Library
+## 🐍 Python Library / SDK Usage
+
+All tools are modular Python packages that can be imported directly into other projects:
 
 ```python
+# Password Security & Generation
 from password import calculate_security_score, generate_password
 from password.utils import load_dictionary
-result = calculate_security_score("MyPass123", load_dictionary())
+score_info = calculate_security_score("MySecretPass123!", load_dictionary())
 
+# Email Validation & Disposable Check
 from email_validator import validate_email
-result = validate_email("user@gmail.com")
+email_res = validate_email("user@mailinator.com")
+print(email_res.is_disposable)  # True
 
+# Phishing & Homoglyph URL Analysis
 from url_analyzer import analyze_url
-result = analyze_url("https://example.com")
+url_res = analyze_url("http://goog1e.com/login")
+print(url_res.safe, url_res.issues)  # False, ['Possible typosquatting of google']
 
+# File Integrity Baselines
 from file_integrity import create_manifest, verify_manifest
-manifest = create_manifest("./myproject")
-result = verify_manifest("./myproject", manifest)
+baseline = create_manifest("./my_app")
+diff = verify_manifest("./my_app", baseline)
 
+# 2FA Backup Codes & TOTP
 from twofa import generate_backup_codes, get_current_code
-codes = generate_backup_codes(5)
-code = get_current_code("SECRET")
+codes = generate_backup_codes(count=10)
+totp_now = get_current_code("JBSWY3DPEHPK3PXP")
 
-from base64_tool import encode_base64, decode_base64
-encoded, err = encode_base64("hello")
+# Secret Leak Detection
+from secret_detector import scan_text
+leaks = scan_text("AWS_KEY=AKIA1234567890ABCDEF")
+print(leaks.found, leaks.secrets)
 
-from secret_detector import scan_text, scan_file
-result = scan_text("api_key=sk_live_xxx")
-
+# Offline JWT Claims Decoding
 from jwt_decoder import decode_jwt
-result = decode_jwt("eyJ...")
-
-from uuid_gen import generate_uuids
-from random_gen import generate_random_string
-
-from certificate_info import get_certificate_info
-from whois_lookup import lookup_domain
-from ip_geolocation import lookup_ip
-
-from qr_tool import generate_qr, decode_qr
-from username_checker import check_username
+jwt_res = decode_jwt("eyJhbGciOi...")
+print(jwt_res.payload, jwt_res.expired)
 ```
 
 ---
 
-## Troubleshooting
-
-| Issue | Solution |
-|-------|----------|
-| "No module named 'password'" | Run from project root where `main.py` is |
-| Manifest not found | Run `create-baseline` before `verify` |
-| HIBP not working | `uv sync` or `pip install requests` |
-| TOTP returns "Error" | Check secret (base32, no spaces); install pyotp |
-| QR decode fails on Windows | pyzbar needs libzbar DLL; QR generate works without it |
-| Cert fails for self-signed | Uses standard SSL verification |
-
----
-
-## Project Structure
+## 📂 Project Structure
 
 ```
-password_cracker/
-├── main.py              # CLI entry point
-├── run_tests.py         # Test suite
-├── pyproject.toml       # Dependencies (uv)
-├── requirements.txt    # Dependencies (pip)
-├── password/            # Password strength, HIBP, generator
-├── email_validator/     # Email validation
-├── url_analyzer/        # URL/phishing analysis
-├── file_integrity/      # File hashing, manifests
-├── twofa/               # Backup codes, TOTP
-├── base64_tool/         # Base64 encode/decode
-├── secret_detector/     # API key/secret detection
-├── jwt_decoder/         # JWT decoder
-├── uuid_gen/            # UUID generator
-├── random_gen/          # Random string generator
-├── certificate_info/    # SSL/TLS certificate info
-├── whois_lookup/        # Domain WHOIS
-├── ip_geolocation/      # IP geolocation
-├── qr_tool/             # QR generate/decode
-└── username_checker/   # Username availability
+Security-Toolkit/
+├── main.py                     # Central CLI parser and module dispatcher
+├── run_tests.py                # Automated integration test runner (36 tests)
+├── pyproject.toml              # Dependencies and metadata (uv compatible)
+├── requirements.txt           # Standard pip dependency requirements
+├── DOCUMENTATION.md            # In-depth technical architecture documentation
+├── README.md                   # Project overview and user guide
+│
+├── frontend/                   # Dark-themed Cyber Terminal Web Frontend
+│   ├── server.py               # Zero-dependency API bridge server
+│   ├── index.html              # Cyber terminal UI & visual workbenches
+│   ├── index.css               # Neon phosphor glassmorphism styles
+│   ├── app.js                  # Terminal emulator, history, and workbench logic
+│   └── assets/                 # UI screenshots and visual assets
+│
+├── password/                   # Entropy, scoring, crack times, similarity, generator
+├── email_validator/            # RFC validation, disposable domains, typo suggestions
+├── url_analyzer/               # Phishing detector, IDN/punycode, redirect tracer
+├── file_integrity/             # Chunked file hashing, manifest baseline & verifier
+├── twofa/                      # Disambiguated backup codes & RFC 6238 TOTP
+├── base64_tool/                # Base64 string encoder / decoder
+├── secret_detector/            # Multi-provider credential & API key leak scanner
+├── jwt_decoder/                # Offline JWT header/claims/expiration inspector
+├── uuid_gen/                   # RFC 4122 Version 4 UUID generator
+├── random_gen/                 # Cryptographic token generator (4 charsets)
+├── certificate_info/           # Remote SSL/TLS X.509 certificate inspector
+├── whois_lookup/               # Domain WHOIS registry query tool
+├── ip_geolocation/             # IP network intelligence & geolocation lookup
+├── qr_tool/                    # QR image generator & security-validating decoder
+└── username_checker/           # GitHub, Reddit, and GitLab OSINT reconnaissance
 ```
 
 ---
 
-## Glossary
+## 📖 Deep-Dive Documentation
 
-| Term | Meaning |
-|------|---------|
-| **Hash** | One-way function: same input → same output |
-| **HIBP** | Have I Been Pwned — leaked password database |
-| **TOTP** | Time-based One-Time Password (6 digits, 30 sec) |
-| **Typosquatting** | Domain that mimics another (goog1e.com) |
-| **Entropy** | Randomness measure; higher = harder to guess |
-| **Manifest** | File listing paths and hashes |
-| **Base32** | Encoding used for TOTP secrets |
-| **UUID** | Universally Unique Identifier |
-| **WHOIS** | Domain registration lookup protocol |
+For detailed mathematical models (Shannon entropy, Levenshtein DP algorithms, dynamic truncation), full JSON schemas, and developer extension guides, see **[DOCUMENTATION.md](DOCUMENTATION.md)**.
 
 ---
-
-## Notes
-
-- **QR decode** on Windows may need libzbar DLL; QR generate works without it.
-- **HIBP** uses k-anonymity; your full password never leaves your computer.
-- **Exit codes:** 0 = success, 1 = error (for scripting).
-
----
-
-**See [DOCUMENTATION.md](DOCUMENTATION.md)** for in-depth implementation details, algorithms, code structure, and every feature of the Security Toolkit.
-
-*For educational and personal use.*
+*Security Toolkit — Built for security researchers, developers, and system administrators.*
